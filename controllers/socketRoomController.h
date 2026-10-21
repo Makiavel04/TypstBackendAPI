@@ -8,10 +8,12 @@ using namespace drogon;
 struct UserContext{
     int id;
     std::string name;
+
     int room;
+    std::string workingFile;
 };
 
-class socketRoomController : public drogon::WebSocketController<socketRoomController>
+class SocketRoomController : public drogon::WebSocketController<SocketRoomController>
 {
   public:
     void handleNewMessage(const WebSocketConnectionPtr&,
@@ -29,6 +31,12 @@ class socketRoomController : public drogon::WebSocketController<socketRoomContro
 
   private:
     void connectUserToRoom(int roomId, const WebSocketConnectionPtr& userConnection);
+
+    // Processing json requests 
+    void receiveDiffFromUser(std::shared_ptr<UserContext> const & context, std::string const & message);
+    void switchUserFile(std::shared_ptr<UserContext> & context, std::string const & newFile, const WebSocketConnectionPtr& wsConnPtr);
+    
+    
     std::shared_ptr<ProjectRoom> getRoom(const int& roomId);
 
     std::unordered_map<int, std::shared_ptr<ProjectRoom>> _rooms;

@@ -566,5 +566,7 @@ FodyWeavers.xsd
 *.sqlite
 *.sqlite3
 
+data/
+
 # Dossier de build explicite (pour être sûr qu'il soit ignoré en bloc)
 /build/
