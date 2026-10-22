@@ -4,9 +4,12 @@
 class JsonHelper {
 public:
     static Json::Value parseJson(const std::string& jsonString);
+    static std::string jsonToString(const Json::Value& json);
 
-    static std::string buildDiffMessage(const std::string& diff);
-    static std::string makeErrorMessage(const std::string& message);
+    static Json::Value buildDiffMessage(const std::string& diff);
+    static Json::Value buildTreeChangeNotif();
+    static Json::Value buildTreeMessage(const Json::Value& tree);
+    static Json::Value buildErrorMessage(const std::string& message);
 
 
     inline static const std::string ACTION_KEY = "action";
@@ -19,7 +22,10 @@ public:
 
     inline static const std::string SWITCH_FILE_ACTION = "switch_file";
     inline static const std::string SWITCH_FILENAME_KEY = "filename";
+
+    inline static const std::string TREE_CHANGE_ACTION = "tree";
+    inline static const std::string TREE_ACTION = "tree";
+    inline static const std::string TREE_CONTENT_KEY = "content";
 private:
     static void addAction(Json::Value & json, const std::string & action);
-    static std::string jsonToString(const Json::Value& json);
 };

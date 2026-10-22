@@ -1,7 +1,8 @@
 #pragma once
 
 #include <drogon/WebSocketController.h>
-#include "controllers/projectRoom.h"
+#include <services/roomManager.h>
+#include <services/roomManagerFactory.h>
 
 using namespace drogon;
 
@@ -37,7 +38,5 @@ class SocketRoomController : public drogon::WebSocketController<SocketRoomContro
     void switchUserFile(std::shared_ptr<UserContext> & context, std::string const & newFile, const WebSocketConnectionPtr& wsConnPtr);
     
     
-    std::shared_ptr<ProjectRoom> getRoom(const int& roomId);
-
-    std::unordered_map<int, std::shared_ptr<ProjectRoom>> _rooms;
+    std::shared_ptr<RoomManager> _roomManager = RoomManagerFactory::getInstance();
 };
