@@ -1,0 +1,121 @@
+#include "AuthController.h"
+#include "utils/Argon2Helper.h"
+#include <drogon/drogon.h>
+#include <filesystem>
+#include "utils/ResponseHelper.h"
+#include "utils/jsonHelper.h"
+#include "utils/HttpReqReader.h"
+#include "utils/SessionHelper.h"
+
+void AuthController::registerUser(
+    const drogon::HttpRequestPtr &req,
+    std::function<void(const drogon::HttpResponsePtr &)> &&callback)
+{
+    if(isUserAuthenticated(req, callback)){
+        return;
+    }
+
+    
+    const std::string insertUserRequest = "INSERT INTO users (username, password_hash) VALUES ($1, $2)";
+
+    HttpReqReader reader(req);
+    std::string username = reader.getString("username", HttpReqReader::Source::Body);
+    std::string password = reader.getString("password", HttpReqReader::Source::Body);
+    if (reader.rejectIfInvalid(callback)) {
+        return;
+    }
+    
+    try
+    {
+        std::string hashedPassword = Argon2Helper::hashPassword(password);
+
+        auto dbClient = drogon::app().getDbClient();
+
+        dbClient->execSqlAsync(
+            insertUserRequest,
+            [callback, username, req](const drogon::orm::Result &result)
+            {
+                if(result.affectedRows() == 0){
+                    ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Database insert failed (e.g. user already exists)"));
+                    return;
+                }
+
+                int id = static_cast<int>(result.insertId());
+                req->session()->insert("userId", id);
+                ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildLoginMessage("Register successful"));
+                return;
+            },
+            [callback](const drogon::orm::DrogonDbException &e)
+            {
+                LOG_ERROR << "DB Exception: " << e.base().what();
+                ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Database insert failed (e.g. user already exists)"));
+            },
+            username, hashedPassword);
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "Hashing Exception: " << e.what();
+        ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error during hashing"));
+    }
+}
+
+void AuthController::loginUser(
+    const drogon::HttpRequestPtr &req,
+    std::function<void(const drogon::HttpResponsePtr &)> &&callback)
+{
+    if(isUserAuthenticated(req, callback)){
+        return;
+    }
+
+    const std::string fetchUserRequest = "SELECT id, password_hash FROM users WHERE username = $1";
+    
+    HttpReqReader reader(req);
+    std::string username = reader.getString("username", HttpReqReader::Source::Body);
+    std::string password = reader.getString("password", HttpReqReader::Source::Body);
+    if (reader.rejectIfInvalid(callback)) {
+        return;
+    }
+
+    auto dbClient = drogon::app().getDbClient();
+
+    dbClient->execSqlAsync(
+        fetchUserRequest,
+        [callback, password, req](const drogon::orm::Result &result)
+        {
+            if (result.size() == 0)
+            {
+                ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("Invalid username or password"));
+                return;
+            }
+
+            int storedId = result[0]["id"].as<int>();
+            std::string storedHash = result[0]["password_hash"].as<std::string>();
+
+            if (Argon2Helper::verifyPassword(password, storedHash))
+            {
+                req->session()->insert("userId", storedId);
+                ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildLoginMessage("Login successful"));
+                return;
+            }
+            else
+            {
+                ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("Invalid username or password"));
+                return;
+            }
+        },
+        [callback](const drogon::orm::DrogonDbException &e)
+        {
+            LOG_ERROR << "DB Exception during login: " << e.base().what();
+            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error during login"));
+        },
+        username);
+}
+
+
+bool AuthController::isUserAuthenticated(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> callback){
+    if(SessionHelper::getUserIdFromSession(req) != -1){
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User already authenticated."));
+        return true;
+    }
+    return false;
+}

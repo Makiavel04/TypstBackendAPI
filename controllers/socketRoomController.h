@@ -9,6 +9,7 @@ using namespace drogon;
 struct UserContext{
     int id;
     std::string name;
+    bool isWriteable;
 
     int room;
     std::string workingFile;
@@ -25,7 +26,7 @@ class SocketRoomController : public drogon::WebSocketController<SocketRoomContro
     void handleConnectionClosed(const WebSocketConnectionPtr&) override;
     
     WS_PATH_LIST_BEGIN
-    WS_PATH_ADD("/rooms", Get);
+    WS_PATH_ADD("back/projects/rooms", Get, "AuthFilter");
     // list path definitions here;
     // WS_PATH_ADD("/path", "filter1", "filter2", ...);
     WS_PATH_LIST_END

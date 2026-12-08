@@ -13,6 +13,7 @@ public:
     void addRoom(int roomId);
     void deleteRoom(int roomId);
 
+
 private:
     std::unordered_map<int, std::shared_ptr<ProjectRoom>> _rooms;
     std::mutex _mutex;

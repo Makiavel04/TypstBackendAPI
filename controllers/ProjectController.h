@@ -1,0 +1,26 @@
+#pragma once
+#include <drogon/HttpController.h>
+#include <string>
+
+class ProjectController : public drogon::HttpController<ProjectController>
+{
+public:
+    METHOD_LIST_BEGIN
+    ADD_METHOD_TO(ProjectController::createProject, "/back/projects", drogon::Post, "AuthFilter");
+    ADD_METHOD_TO(ProjectController::deleteProject, "/back/projects/{idProject}/delete", drogon::Delete, "AuthFilter");
+    ADD_METHOD_TO(ProjectController::getProjectsForUser, "/back/projects/list", drogon::Get, "AuthFilter");
+    METHOD_LIST_END
+
+    void createProject(const drogon::HttpRequestPtr &req,
+                       std::function<void(const drogon::HttpResponsePtr &)> &&callback);
+
+    void deleteProject(const drogon::HttpRequestPtr &req,
+                       std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                       int idProject);
+
+    void getProjectsForUser(const drogon::HttpRequestPtr &req,
+                         std::function<void(const drogon::HttpResponsePtr &)> &&callback);
+
+private: 
+    inline static const std::filesystem::path PROJECTS_PATH = "data/projects";
+};

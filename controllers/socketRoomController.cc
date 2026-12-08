@@ -1,7 +1,7 @@
 #include "socketRoomController.h"
 #include <drogon/utils/Utilities.h>
 #include "utils/jsonHelper.h"
-int id_count = 1;
+#include "services/projectAccessGuard.h"
 
 void SocketRoomController::handleNewMessage(const WebSocketConnectionPtr& wsConnPtr, std::string &&message, const WebSocketMessageType &type)
 {
@@ -42,16 +42,31 @@ void SocketRoomController::handleNewConnection(const HttpRequestPtr &req, const 
     int roomId = std::atoi(req->getParameter("room").c_str());
     std::string name = req->getParameter("name");
     std::string workingFile = req->getParameter("filename");
+    
 
     auto context = std::make_shared<UserContext>();
-    context->id = id_count++; // Pour le test car universel
+    context->id = req->session()->get<int>("userId"); // filtre avant pour vérifier que user est co . Cela refuse le handshake si user pas co
     context->name = name;
     context->room = roomId;
     context->workingFile = workingFile;
 
     wsConnPtr->setContext(context);
 
-    this->connectUserToRoom(roomId, wsConnPtr);
+    ProjectAccessGuard::checkProjectAccessWs(context->id, context->room, false,
+        [wsConnPtr](const ProjectAccessGuard::DenyReason& reason){ //onDenied
+        std::string msg;
+        if(reason == ProjectAccessGuard::DenyReason::NotFoundOrForbidden){
+            msg = "Project not found or access denied";
+        }else{
+            msg = "Internal server error when checking project access.";
+        }
+        wsConnPtr->shutdown(drogon::CloseCode::kViolation, msg);
+
+    }, 
+    [this, roomId, wsConnPtr, context](bool isWriteable){ // onAuthorized
+        context->isWriteable = isWriteable;
+        this->connectUserToRoom(roomId, wsConnPtr);
+    });
 }
 
 void SocketRoomController::handleConnectionClosed(const WebSocketConnectionPtr& wsConnPtr)
@@ -95,6 +110,13 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
 
 void SocketRoomController::receiveDiffFromUser(std::shared_ptr<UserContext> const & context, std::string const & message){
         if (!context) return;
+        else if(context->workingFile.empty()){
+            std::cerr << "L'utilisateur " << context->name << " (ID: " << context->id << ") n'a pas de fichier actif pour envoyer un diff." << std::endl;
+            return;
+        }else if(context->isWriteable == false){
+            std::cerr << "L'utilisateur " << context->name << " (ID: " << context->id << ") n'a pas les droits d'écriture pour envoyer un diff." << std::endl;
+            return;
+        }
 
         // Trouver le salon de l'utilisateur
         auto room = _roomManager->getRoom(context->room);

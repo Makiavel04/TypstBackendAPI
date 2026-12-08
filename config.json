@@ -14,5 +14,9 @@
             "number_of_connections": 1
         }
     ],
-    "app": {}
+    "app": {
+        "enable_session": true,
+        "session_timeout": 3600,
+        "session_same_site": "Lax"
+    }
 }

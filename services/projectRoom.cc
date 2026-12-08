@@ -4,20 +4,16 @@
 #include <fstream>
 #include <stdexcept>
 #include "utils/jsonHelper.h"
+#include "utils/filepathHelper.h"
+
 ProjectRoom::ProjectRoom(int id)
     :_roomId(id),_path(ProjectRoom::PROJECTS_PATH / std::to_string(id)),_mainFile("main.typst"),_diffs(),_mutex_diffs(),_timerId(),_mutex_idfile(),_idToFile(),_fileToId(),_lastIdFile(0),_mutex_tree(),_actualTree(){
     
     
     try{
         if (!std::filesystem::exists(_path)) {
-
-        
-            
             throw std::runtime_error("Le projet demandé n'existe pas. Veuillez créer le projet avant de rejoindre la room.");
-
-
         }else if(!std::filesystem::is_directory(_path)){
-
             throw std::runtime_error("L'élément voulu existe mais n'est pas un dossier et donc pas un projet");
         }
 
@@ -29,7 +25,7 @@ ProjectRoom::ProjectRoom(int id)
         std::cerr << "[ProjectRoom Error] " << e.what() << std::endl;
         throw; // Relance l'exception
     }
-
+    
     _actualTree = createProjectTreeJson(_path);
 
     _timerId = drogon::app().getLoop()->runEvery(1, [this](){
@@ -127,13 +123,15 @@ bool ProjectRoom::applyPatchToProject(std::string const & patch){
     return (result == 0);
 }
 
-bool ProjectRoom::fileExists(std::string const & filename) const{
+bool ProjectRoom::fileExists(std::filesystem::path const & filename) const{
     return std::filesystem::exists(_path / filename);
 }
 
-void ProjectRoom::createDirectory(const std::string& relativePath) {
+void ProjectRoom::createDirectory(const std::filesystem::path& relativePath) {
     try {
-        // create_directories (avec un 's') crée aussi les dossiers parents s'ils manquent (ex: "A/B/C")
+        if(!FilepathHelper::verifyPathTraversal(_path, relativePath)) throw std::invalid_argument("La vérification de path traversal à bloquée la création du dossier");
+
+        // create_directories (avec un 's') crée aussi les dossiers parents s'ils manquent
         std::filesystem::create_directories(_path / relativePath);
 
         {
@@ -146,8 +144,10 @@ void ProjectRoom::createDirectory(const std::string& relativePath) {
     }
 }
 
-void ProjectRoom::createFile(const std::string& relativePath) {
+void ProjectRoom::createFile(const std::filesystem::path& relativePath) {
     try {
+        if(!FilepathHelper::verifyPathTraversal(_path, relativePath)) throw std::invalid_argument("La vérification de path traversal à bloquée la création du fichier");
+
         std::filesystem::path p(_path / relativePath);
 
         if (p.has_parent_path()) {
@@ -155,12 +155,12 @@ void ProjectRoom::createFile(const std::string& relativePath) {
         }
 
         if (std::filesystem::exists(p)) {
-            throw std::runtime_error("Le fichier existe déjà : " + relativePath);
+            throw std::runtime_error("Le fichier existe déjà : " + relativePath.string());
         }
 
         std::ofstream file(p);
         if (!file.is_open()) {
-            throw std::runtime_error("Impossible d'ouvrir le fichier en écriture : " + relativePath);
+            throw std::runtime_error("Impossible d'ouvrir le fichier en écriture : " + relativePath.string());
         }
         file.close();
         {
@@ -176,19 +176,29 @@ void ProjectRoom::createFile(const std::string& relativePath) {
 
 void ProjectRoom::deleteFileOrDirectory(int fileId) {
     try {
-        std::string relativePath = _idToFile.at(fileId); 
+        auto optPath = getFilenameFromId(fileId);
+        if (!optPath.has_value()) {
+            throw std::runtime_error("ID de fichier/dossier introuvable");
+        }
+        std::filesystem::path relativePath(*optPath); 
+
+        if(relativePath.empty()) throw std::invalid_argument("La suppression de la racine du projet n'est pas possible ici.");
+
+        if(!FilepathHelper::verifyPathTraversal(_path, relativePath)) throw std::invalid_argument("La vérification de path traversal à bloquée la suppression du fichier ou du dossier");
+
         std::filesystem::path p(_path / relativePath);
 
         if (!std::filesystem::exists(p)) {
-            throw std::runtime_error("Le fichier ou dossier n'existe pas : " + relativePath);
+            throw std::runtime_error("Le fichier ou dossier n'existe pas : " + relativePath.string());
         }
 
         std::filesystem::remove_all(p); // Supprime le fichier ou le dossier et son contenu
 
+        // _fileToId.erase(relativePath);
+        // _idToFile.erase(fileId);
         {
             std::lock_guard<std::mutex> lock(_mutex_idfile);
-            _fileToId.erase(relativePath);
-            _idToFile.erase(fileId);
+            removeFileFromMemory(fileId);
         }
 
         {
@@ -202,53 +212,86 @@ void ProjectRoom::deleteFileOrDirectory(int fileId) {
     }
 }
 
-void ProjectRoom::renameFileOrDirectory(int fileId, const std::string& newFilename) {
+void ProjectRoom::moveFileOrDirectory(int fileId, const std::string& newFilename, bool renaming) {
     try {
-        std::string oldRelativePath = _idToFile.at(fileId); 
-        std::filesystem::path oldPath(_path / oldRelativePath);
-        std::filesystem::path newPath(oldPath.parent_path() / newFilename);
+        auto optPath = getFilenameFromId(fileId);
+        if (!optPath.has_value()) {
+            throw std::runtime_error("ID de fichier/dossier introuvable");
+        }
+        std::string oldRelativePath = *optPath; 
+        
+        if(FilepathHelper::normalizeRelativePath(oldRelativePath).empty()) throw std::invalid_argument("Le renommage de la racine du projet n'est pas possible.");
+        
 
-        if (!std::filesystem::exists(oldPath)) {
-            throw std::runtime_error("Le fichier ou dossier n'existe pas : " + oldRelativePath);
+        std::filesystem::path oldPath(_path / oldRelativePath);
+        oldPath = std::filesystem::weakly_canonical(oldPath);
+        
+        if (!std::filesystem::exists(oldPath)) {// Vérification de l'état de l'origine et de la destination
+            throw std::runtime_error("Le fichier ou dossier d'origine n'existe pas : " + oldRelativePath);
         }
 
+        std::filesystem::path targetFile(newFilename);
+        
+        if(renaming){
+            auto parent = targetFile.lexically_normal().parent_path();
+            if(!parent.empty() && parent!=".")// Vérifie que le renommage ne descend pas dans un sous-dossier (s'il y a parent dans le chemin et différent du courant)
+                throw std::invalid_argument("Le renommage ne peut pas déplacer un dossier (descente).");
+            if(!FilepathHelper::verifyPathTraversal(oldPath.parent_path(), std::filesystem::path(newFilename))) //Vérifie qu'on ne remonte pas avant le parent en renommage
+                throw std::invalid_argument("Le renommage ne peut pas déplacer un dossier (remonté).");
+        }else{
+            if(!FilepathHelper::verifyPathTraversal(_path, std::filesystem::path(newFilename)))
+                throw std::invalid_argument("La vérification de path traversal à bloquée le déplacement du fichier ou du dossier"); // Vérifie qu'on ne déplace pas avant la racine
+        }
+
+
+        std::filesystem::path newPath(renaming
+            ? (oldPath.parent_path() / targetFile) // Renommage => on se met par rapport au parent
+            : (_path / targetFile)); // Deplacement => on se met par rapport à la racine de projet
+        newPath = std::filesystem::weakly_canonical(newPath);
+
         if (std::filesystem::exists(newPath)) {
-            throw std::runtime_error("Le nouveau nom existe déjà : " + newFilename);
+            throw std::runtime_error("Le nouveau dossier ou fichier existe déjà : " + newFilename);
+        }
+
+
+        // Vérification de la validité du renommage si dossier
+        if(!renaming && std::filesystem::is_directory(oldPath)){// si on déplace un dossier
+            auto rel_old_new = newPath.lexically_relative(oldPath);
+            if(!rel_old_new.empty() && *rel_old_new.begin()!=".."){// 
+                throw std::invalid_argument("Impossible de déplacer un dossier dans lui-même.");
+            }
         }
 
         std::filesystem::rename(oldPath, newPath);
 
-        std::string newRelativePath = std::filesystem::relative(newPath, _path).string();
+
+        //Mise à jour des id de fichiers
         {
             std::lock_guard<std::mutex> lock(_mutex_idfile);
-            std::string oldPrefix = oldRelativePath + "/";
-            std::string newPrefix = newRelativePath + "/";
+            std::string newRelativePath = FilepathHelper::normalizeRelativePath(std::filesystem::relative(newPath, _path));
+            std::string oldPrefix = oldRelativePath + "/"; //si on déplace / renomme un fichier, on a doss/fic.ext/ => Cela n'est pas dérengeant car rien ne match apres et updates sera vide.
+            std::string newPrefix = newRelativePath + "/"; // Le / évite le clash si des dossiers on un nom proche. si je renomme "doss/" en "test/" et que j'ai "dossb/" sans le /, on match doss avec dossb et on a "testb/"
 
             std::vector<std::pair<int, std::string>> updates;
 
-            // Trouver tous les enfants impactés
-            for (auto it = _idToFile.begin(); it != _idToFile.end(); ++it) {
-                if (it->second.rfind(oldPrefix, 0) == 0) { // Commence par oldPrefix
-                    std::string updatedPath = newPrefix + it->second.substr(oldPrefix.length());
-                    updates.push_back({it->first, updatedPath});
+                // Trouver tous les enfants impactés
+                for (auto it = _idToFile.begin(); it != _idToFile.end(); ++it) {
+                    if (it->second.rfind(oldPrefix, 0) == 0) { // Commence par oldPrefix //Relative != .. ?
+                        std::string updatedPath = newPrefix + it->second.substr(oldPrefix.length());
+                        updates.push_back({it->first, updatedPath});
+                    }
                 }
-            }
 
-            // Mettre à jour le dossier 
-            _fileToId.erase(oldRelativePath);
-            _fileToId[newRelativePath] = fileId;
-            _idToFile[fileId] = newRelativePath;
+            // Mettre à jour le dossier
+            updateFileFromMemory(fileId, newRelativePath);
 
             // Mettre à jour les enfants
-            for (const auto& [childId, updatedPath] : updates) {
-                std::string oldChildPath = _idToFile[childId];
-                _fileToId.erase(oldChildPath);
-                _fileToId[updatedPath] = childId;
-                _idToFile[childId] = updatedPath;
+            for (const auto &[childId, updatedPath] : updates)        {
+                updateFileFromMemory(childId, updatedPath);
             }
-        }
 
-        {
+        }
+        { // Mise à jour de l'arbre
             std::lock_guard<std::mutex> lock(_mutex_tree);
             _actualTree = createProjectTreeJson(_path); // Mettre à jour l'arborescence du projet après le renommage
         }
@@ -264,18 +307,16 @@ Json::Value ProjectRoom::createProjectTreeJson(const std::filesystem::path & p){
     node["name"] = p.filename().string();
 
 
-    std::string relativePath = std::filesystem::relative(p, _path).string();//Chemin relatif par rapport au projet
-    if (relativePath == ".") relativePath = "";
+    std::string relativePath = FilepathHelper::normalizeRelativePath(std::filesystem::relative(p, _path));//Chemin relatif par rapport au projet
+
     {
         std::lock_guard<std::mutex> lock(_mutex_idfile);
         if(_fileToId.find(relativePath) == _fileToId.end()) { //Si pas d'id pour l'élément on le crée
-            _lastIdFile++;
-            _fileToId[relativePath] = _lastIdFile;
-            _idToFile[_lastIdFile] = relativePath;
+            addFileToMemory(relativePath);
         }
         node["id"] = _fileToId[relativePath];
-
     }
+
 
     if(std::filesystem::is_directory(p)){
         node["type"] = "directory";
@@ -301,15 +342,69 @@ Json::Value ProjectRoom::createProjectTreeJson(const std::filesystem::path & p){
     return node;
 }
 
-
-
 Json::Value ProjectRoom::getProjectTreeJson(){
+    std::lock_guard<std::mutex> lock(_mutex_tree);
     return _actualTree;
 }
+
 std::optional<std::string> ProjectRoom::getFilenameFromId(int id) const {
+    std::lock_guard<std::mutex> lock(_mutex_idfile);
     auto it = _idToFile.find(id);
     if (it != _idToFile.end()) {
         return it->second; // Converti implicitement en std::optional<std::string>
     }
     return std::nullopt;   // Ok car le type de retour est std::optional
+}
+
+void ProjectRoom::addFileToMemory(const std::string & relativePath){
+    std::string normalizedPath = FilepathHelper::normalizeRelativePath(relativePath);
+
+    _lastIdFile++;
+    _fileToId[normalizedPath] = _lastIdFile;
+    _idToFile[_lastIdFile] = normalizedPath;
+}
+
+void ProjectRoom::removeFileFromMemory(int fileId){
+    std::string path = _idToFile[fileId]; // Appel direct car cela évite l'interblocage avec le get publique qui a aussi un mutex, or cet helper privée suppose que l'appelant l'a aussi.
+    _fileToId.erase(path);
+    _idToFile.erase(fileId);
+}
+
+void ProjectRoom::updateFileFromMemory(int fileId, const std::string & newRelativePath){
+    std::string normalizedNewPath = FilepathHelper::normalizeRelativePath(newRelativePath);
+
+    std::string oldRelativePath = _idToFile[fileId];
+    _fileToId.erase(oldRelativePath);
+    _fileToId[normalizedNewPath] = fileId;
+    _idToFile[fileId] = normalizedNewPath;
+}
+
+
+
+void ProjectRoom::updateUserAccess(int userId, bool isWriteable){
+    for(auto user : _usersConnection){
+        auto context = user->getContext<UserContext>();
+        if(context->id == userId){ // Ferme tous les onglets 
+            context->isWriteable = isWriteable;
+            std::cout << "Project "<<_roomId<<": Updated access for user "<<context->name<<" to "<<(isWriteable ? "writeable" : "read-only")<<"."<<std::endl;
+        }
+    }
+}
+
+void ProjectRoom::revokeUserAccess(int userId){
+    std::vector<drogon::WebSocketConnectionPtr> usersToRemove;
+    for(auto user : _usersConnection){
+        auto context = user->getContext<UserContext>();
+        if(context->id == userId){
+            usersToRemove.push_back(user);
+        }
+    }
+
+    for(auto user : usersToRemove){
+        auto context = user->getContext<UserContext>();
+        removeUser(user);
+        user->send(JsonHelper::jsonToString(JsonHelper::buildAccessRevokedMessage(context->name, _roomId)));
+        std::cout << "Project "<<_roomId<<": Revoked access for user "<<context->name<<" and removed from room."<<std::endl;
+        user->shutdown(drogon::CloseCode::kViolation, "L'accès au projet vous a été retiré.");
+    }
 }
