@@ -15,7 +15,7 @@ void AuthController::registerUser(
         return;
     }
 
-    
+    LOG_INFO << "[REGISTER] New register request";
     const std::string insertUserRequest = "INSERT INTO users (username, password_hash) VALUES ($1, $2)";
 
     HttpReqReader reader(req);
@@ -24,6 +24,7 @@ void AuthController::registerUser(
     if (reader.rejectIfInvalid(callback)) {
         return;
     }
+    LOG_INFO << "[REGISTER] Registering user : " << username;
     
     try
     {
@@ -43,18 +44,19 @@ void AuthController::registerUser(
                 int id = static_cast<int>(result.insertId());
                 req->session()->insert("userId", id);
                 ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildLoginMessage("Register successful"));
+                LOG_INFO << "[REGISTER] Registering successful : " << username;
                 return;
             },
             [callback](const drogon::orm::DrogonDbException &e)
             {
-                LOG_ERROR << "DB Exception: " << e.base().what();
+                LOG_ERROR << "[REGISTER] DB Exception: " << e.base().what();
                 ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Database insert failed (e.g. user already exists)"));
             },
             username, hashedPassword);
     }
     catch (const std::exception &e)
     {
-        LOG_ERROR << "Hashing Exception: " << e.what();
+        LOG_ERROR << "[REGISTER] Hashing Exception: " << e.what();
         ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error during hashing"));
     }
 }

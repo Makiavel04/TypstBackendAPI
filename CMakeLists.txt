@@ -37,7 +37,7 @@ add_executable(${PROJECT_NAME} main.${DEFAULT_SOURCE_EXTENSION})
 #
 # and comment out the following lines
 find_package(Drogon CONFIG REQUIRED)
-target_link_libraries(${PROJECT_NAME} PRIVATE Drogon::Drogon)
+target_link_libraries(${PROJECT_NAME} PRIVATE Drogon::Drogon argon2)
 
 # ##############################################################################
 

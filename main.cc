@@ -1,6 +1,7 @@
 #include <drogon/drogon.h>
 int main() {
 
+    std::cout << "Configuring server..." << std::endl;
     drogon::app().loadConfigFile("./config.json");
     //drogon::app().loadConfigFile("../config.yaml");
     //Run HTTP framework,the method will block in the internal event loop
@@ -30,6 +31,7 @@ int main() {
         }
     );
     
+    std::cout << "Running server..." << std::endl;
     drogon::app().run();
     return 0;
 }

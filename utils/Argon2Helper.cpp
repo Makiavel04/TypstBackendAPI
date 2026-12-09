@@ -1,6 +1,6 @@
 #include "utils/Argon2Helper.h"
 
-static std::string hashPassword(const std::string &password)
+std::string Argon2Helper::hashPassword(const std::string &password)
 {
     // OWASP baseline defaults
     uint32_t t_cost = 2;
@@ -38,7 +38,7 @@ static std::string hashPassword(const std::string &password)
     return encoded;
 }
 
-static bool verifyPassword(const std::string &password, const std::string &encodedHash){
+bool Argon2Helper::verifyPassword(const std::string &password, const std::string &encodedHash){
     int result = argon2id_verify(encodedHash.c_str(), password.data(), password.size());
     return result == ARGON2_OK;
 }

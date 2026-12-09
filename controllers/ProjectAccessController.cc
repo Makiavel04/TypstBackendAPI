@@ -15,7 +15,7 @@ void ProjectAccessController::setProjectAccess(const drogon::HttpRequestPtr &req
     }
 
     // $1 = id_project; $2 = target_username;
-    const std::string getTargetUserId = "SELECT id FROM users AS cible"
+    const std::string getTargetUserId = "SELECT id FROM users AS cible "
         "JOIN projects AS p ON p.id = $1 "
         "WHERE cible.username = $2 AND cible.id <> p.id_owner"; // Vérifie que l'utilisateur cible n'est pas le propriétaire du projet.
 
@@ -77,6 +77,11 @@ void ProjectAccessController::setProjectAccess(const drogon::HttpRequestPtr &req
                 isWriteable, idProject, targetUserId, requestingUserId);
 
         },
+        [callback](const drogon::orm::DrogonDbException &e)
+        {
+            LOG_ERROR << "DB Exception during access revocation: " << e.base().what();
+            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error while fetching target user."));
+        },
         idProject, targetUsername
     );
 
@@ -92,7 +97,7 @@ void ProjectAccessController::revokeAccess(const drogon::HttpRequestPtr &req, st
     }
 
     // $1 = id_project; $2 = target_username;
-    const std::string getTargetUserId = "SELECT id FROM users AS cible"
+    const std::string getTargetUserId = "SELECT id FROM users AS cible "
         "JOIN projects AS p ON p.id = $1 "
         "WHERE cible.username = $2 AND cible.id <> p.id_owner"; // Vérifie que l'utilisateur cible n'est pas le propriétaire du projet.
 
@@ -147,6 +152,11 @@ void ProjectAccessController::revokeAccess(const drogon::HttpRequestPtr &req, st
                 },
                 idProject, targetUsername, requestingUserId);
 
+        },
+        [callback](const drogon::orm::DrogonDbException &e)
+        {
+            LOG_ERROR << "DB Exception during access revocation (fetching target user): " << e.base().what();
+            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error while fetching target user."));
         },
         idProject, targetUsername
     );

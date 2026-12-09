@@ -210,7 +210,7 @@ void ProjectController::getProjectsForUser(
                     row["id"].as<int>(),
                     row["name"].as<std::string>(),
                     row["isWriteable"].as<bool>());
-                
+                    // TODO : Ajouter id_owner
                 projectsList.push_back(projectObj);
             }
             ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildProjectListMessage(projectsList));
@@ -222,3 +222,5 @@ void ProjectController::getProjectsForUser(
         },
         userId);
 }
+
+//TODO : Liste des users projets
