@@ -18,11 +18,11 @@ ProjectRoom::ProjectRoom(int id)
         }
 
     }catch (const std::filesystem::filesystem_error& e) {
-        std::cerr << "[Filesystem Error] Erreur lors de la création du projet " << id << " : " << e.what() << std::endl;
+        LOG_ERROR << "[ROOM] Erreur lors de la création du projet " << id << " : " << e.what() ;
         throw; // Relance l'exception pour bloquer la création de la room
     }
     catch (const std::exception& e) {
-        std::cerr << "[ProjectRoom Error] " << e.what() << std::endl;
+        LOG_ERROR << "[ROOM] Erreur lors de la création du projet " << id << " : " << e.what() ;
         throw; // Relance l'exception
     }
     
@@ -31,6 +31,7 @@ ProjectRoom::ProjectRoom(int id)
     _timerId = drogon::app().getLoop()->runEvery(1, [this](){
         this->applyDiffs();
     });
+    LOG_INFO << "[ROOM] Project room " << id << " created successfully.";
 }
 
 ProjectRoom::~ProjectRoom() {
@@ -40,17 +41,17 @@ ProjectRoom::~ProjectRoom() {
 void ProjectRoom::addUser(const drogon::WebSocketConnectionPtr& user){
     _usersConnection.insert(user);
     auto context = user->getContext<UserContext>();
-    std::cout << "The room ("<<_roomId<<") was joined by "<<context->name<<"."<<std::endl;
+    LOG_INFO << "[ROOM] Room ("<<_roomId<<") joined by "<<context->name;
 }
 
 void ProjectRoom::removeUser(const drogon::WebSocketConnectionPtr& user){
     _usersConnection.erase(user);
     auto context = user->getContext<UserContext>();
-    std::cout << "The room ("<<_roomId<<") was quitted by "<<context->name<<"."<<std::endl;
+    LOG_INFO << "[ROOM] Room ("<<_roomId<<") quitted by "<<context->name;
 }
 
 void ProjectRoom::broadcastDiff(TextDiff const & diff){
-    std::cout << "Project "<<_roomId<<": Broadcasting diff from user "<<diff.userId<<", for file "<<diff.filename<<"."<<std::endl;
+    LOG_INFO << "[ROOM] Project "<<_roomId<<": Broadcasting diff from user "<<diff.userId<<", for file "<<diff.filename;
     for(auto user : _usersConnection){
         auto context = user->getContext<UserContext>();
         if((context->id != diff.userId) && (context->workingFile == diff.filename)){
@@ -60,7 +61,7 @@ void ProjectRoom::broadcastDiff(TextDiff const & diff){
 }
 
 void ProjectRoom::broadcastTreechangeNotification(){
-    std::cout << "Project "<<_roomId<<": Broadcasting tree change notification."<<std::endl;
+    LOG_INFO << "[ROOM] Project "<<_roomId<<": Broadcasting tree change notification.";
     for(auto user : _usersConnection){
         user->send(JsonHelper::jsonToString(JsonHelper::buildTreeChangeNotif()));
     }
@@ -100,9 +101,9 @@ void ProjectRoom::applyDiffs(){
         for(auto const & diff : diffList){
             broadcastDiff(diff);
         }
-        std::cout << "Project "<<_roomId<<": Applied and broadcasted "<<diffList.size()<<" diffs."<<std::endl;
+        LOG_INFO << "Project "<<_roomId<<": Applied and broadcasted "<<diffList.size()<<" diffs.";
     }else{
-        std::cerr << "Project "<<_roomId<<": Failed to apply patch."<<std::endl;
+        LOG_ERROR << "[ROOM] Project "<<_roomId<<": Failed to apply patch.";
     }
 
 }
@@ -119,7 +120,7 @@ bool ProjectRoom::applyPatchToProject(std::string const & patch){
     int result = std::system(command.c_str());
 
     std::filesystem::remove(tempPatchPath);
-
+    LOG_INFO << "[ROOM] Project "<<_roomId<<": Patch applied with result code: " << result;
     return (result == 0);
 }
 
@@ -139,7 +140,7 @@ void ProjectRoom::createDirectory(const std::filesystem::path& relativePath) {
             _actualTree = createProjectTreeJson(_path); // Mettre à jour l'arborescence du projet après la création du dossier
         }    
     } catch (const std::filesystem::filesystem_error& e) {
-        std::cerr << "[ProjectRoom " << _roomId << "] Erreur création dossier : " << e.what() << std::endl;
+        LOG_ERROR << "[ROOM] ProjectRoom " << _roomId << ": Erreur création dossier : " << e.what() ;
         throw;
     }
 }
@@ -169,7 +170,7 @@ void ProjectRoom::createFile(const std::filesystem::path& relativePath) {
         }
 
     } catch (const std::exception& e) {
-        std::cerr << "[ProjectRoom " << _roomId << "] Erreur création fichier : " << e.what() << std::endl;
+        LOG_ERROR << "[ROOM] ProjectRoom " << _roomId << ": Erreur création fichier : " << e.what() ;
         throw;
     }
 }
@@ -207,7 +208,7 @@ void ProjectRoom::deleteFileOrDirectory(int fileId) {
         }
         
     } catch (const std::exception& e) {
-        std::cerr << "[ProjectRoom " << _roomId << "] Erreur suppression fichier/dossier : " << e.what() << std::endl;
+        LOG_ERROR << "[ROOM] ProjectRoom " << _roomId << " : Erreur suppression fichier/dossier : " << e.what() ;
         throw;
     }
 }
@@ -297,7 +298,7 @@ void ProjectRoom::moveFileOrDirectory(int fileId, const std::string& newFilename
         }
         
     } catch (const std::exception& e) {
-        std::cerr << "[ProjectRoom " << _roomId << "] Erreur renommage fichier/dossier : " << e.what() << std::endl;
+        LOG_ERROR << "[ROOM] ProjectRoom " << _roomId << ": Erreur renommage fichier/dossier : " << e.what();
         throw;
     }
 }
@@ -381,12 +382,12 @@ void ProjectRoom::updateFileFromMemory(int fileId, const std::string & newRelati
 
 
 
-void ProjectRoom::updateUserAccess(int userId, bool isWriteable){
+void ProjectRoom::updateUserAccess(int userId, bool canWrite){
     for(auto user : _usersConnection){
         auto context = user->getContext<UserContext>();
         if(context->id == userId){ // Ferme tous les onglets 
-            context->isWriteable = isWriteable;
-            std::cout << "Project "<<_roomId<<": Updated access for user "<<context->name<<" to "<<(isWriteable ? "writeable" : "read-only")<<"."<<std::endl;
+            context->canWrite = canWrite;
+            LOG_INFO << "[ROOM] Project "<<_roomId<<": Updated access for user "<<context->name<<" to "<<(canWrite ? "writeable" : "read-only");
         }
     }
 }
@@ -404,7 +405,7 @@ void ProjectRoom::revokeUserAccess(int userId){
         auto context = user->getContext<UserContext>();
         removeUser(user);
         user->send(JsonHelper::jsonToString(JsonHelper::buildAccessRevokedMessage(context->name, _roomId)));
-        std::cout << "Project "<<_roomId<<": Revoked access for user "<<context->name<<" and removed from room."<<std::endl;
+        LOG_INFO << "[ROOM] Project "<<_roomId<<": Revoked access for user "<<context->name<<" and removed from room.";
         user->shutdown(drogon::CloseCode::kViolation, "L'accès au projet vous a été retiré.");
     }
 }

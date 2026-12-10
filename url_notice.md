@@ -53,12 +53,12 @@ Liste :
     {
       "project_id": 42,
       "project_name": "Mon projet",
-      "isWriteable": true
+      "canWrite": true
     },
     {
       "project_id": 57,
       "project_name": "Projet partagé",
-      "isWriteable": false
+      "canWrite": false
     }
   ]
 }
@@ -79,7 +79,7 @@ Ces routes nécessitent une session authentifiée. Le propriétaire du projet es
 
 | Méthode | URL | Corps de requête | Réponse de succès |
 |---|---|---|---|
-| `POST` | `/back/projects/{idProject}/access/update` | `{"targetUsername":"bob","isWriteable":false}` | `200` |
+| `POST` | `/back/projects/{idProject}/access/update` | `{"targetUsername":"bob","canWrite":false}` | `200` |
 | `DELETE` | `/back/projects/{idProject}/access/revoke` | `{"targetUsername":"bob"}` | `200` |
 
 Mise à jour :
@@ -89,7 +89,7 @@ Mise à jour :
   "action": "access_updated",
   "user": "bob",
   "project": 42,
-  "isWriteable": false
+  "canWrite": false
 }
 ```
 

@@ -9,7 +9,7 @@ using namespace drogon;
 struct UserContext{
     int id;
     std::string name;
-    bool isWriteable;
+    bool canWrite;
 
     int room;
     std::string workingFile;

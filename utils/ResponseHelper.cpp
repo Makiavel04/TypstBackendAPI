@@ -15,3 +15,9 @@ void ResponseHelper::sendJson(std::function<void(const drogon::HttpResponsePtr &
     resp->setStatusCode(statusCode);
     callback(resp);
 }
+
+void ResponseHelper::sendEmpty(std::function<void(const drogon::HttpResponsePtr &)> callback, drogon::HttpStatusCode statusCode){
+    auto resp = drogon::HttpResponse::newHttpResponse();
+    resp->setStatusCode(statusCode);
+    callback(resp);
+}

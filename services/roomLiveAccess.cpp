@@ -2,10 +2,10 @@
 #include "services/roomManagerFactory.h"
 
 
-void RoomLiveAccess::updateUserAccessInRoom(int idProject, int targetUserId, bool isWriteable) {
+void RoomLiveAccess::updateUserAccessInRoom(int idProject, int targetUserId, bool canWrite) {
     std::shared_ptr<ProjectRoom> r = RoomManagerFactory::getInstance()->getRoom(idProject);
     if (r != nullptr) {
-        r->updateUserAccess(targetUserId, isWriteable);
+        r->updateUserAccess(targetUserId, canWrite);
     }
 }
 

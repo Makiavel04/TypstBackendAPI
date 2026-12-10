@@ -15,13 +15,14 @@ void AuthController::registerUser(
         return;
     }
 
-    LOG_INFO << "[REGISTER] New register request";
-    const std::string insertUserRequest = "INSERT INTO users (username, password_hash) VALUES ($1, $2)";
+    LOG_INFO << "[REGISTER] New register request.";
+    const std::string insertUserRequest = "INSERT INTO users (username, password_hash) VALUES ($1, $2)"; // VErfiication que pas déjà qqun avec ce pseudo
 
     HttpReqReader reader(req);
     std::string username = reader.getString("username", HttpReqReader::Source::Body);
     std::string password = reader.getString("password", HttpReqReader::Source::Body);
     if (reader.rejectIfInvalid(callback)) {
+        LOG_ERROR << "[REGISTER] Invalid request parameters.";
         return;
     }
     LOG_INFO << "[REGISTER] Registering user : " << username;
@@ -69,15 +70,17 @@ void AuthController::loginUser(
         return;
     }
 
+    LOG_INFO << "[LOGIN] New login request.";
     const std::string fetchUserRequest = "SELECT id, password_hash FROM users WHERE username = $1";
     
     HttpReqReader reader(req);
     std::string username = reader.getString("username", HttpReqReader::Source::Body);
     std::string password = reader.getString("password", HttpReqReader::Source::Body);
     if (reader.rejectIfInvalid(callback)) {
+        LOG_ERROR << "[LOGIN] Invalid request parameters.";
         return;
     }
-
+    LOG_INFO << "[LOGIN] Logging in user : " << username;
     auto dbClient = drogon::app().getDbClient();
 
     dbClient->execSqlAsync(
@@ -87,6 +90,7 @@ void AuthController::loginUser(
             if (result.size() == 0)
             {
                 ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("Invalid username or password"));
+                LOG_ERROR << "[LOGIN] User not found.";
                 return;
             }
 
@@ -97,11 +101,13 @@ void AuthController::loginUser(
             {
                 req->session()->insert("userId", storedId);
                 ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildLoginMessage("Login successful"));
+                LOG_INFO << "[LOGIN] Login successful for user ID: " << storedId;
                 return;
             }
             else
             {
                 ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("Invalid username or password"));
+                LOG_ERROR << "[LOGIN] Invalid password for user ID: " << storedId;
                 return;
             }
         },
@@ -109,6 +115,7 @@ void AuthController::loginUser(
         {
             LOG_ERROR << "DB Exception during login: " << e.base().what();
             ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error during login"));
+            return;
         },
         username);
 }
@@ -117,6 +124,7 @@ void AuthController::loginUser(
 bool AuthController::isUserAuthenticated(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> callback){
     if(SessionHelper::getUserIdFromSession(req) != -1){
         ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User already authenticated."));
+        LOG_ERROR << "[AUTH] User already authenticated.";
         return true;
     }
     return false;

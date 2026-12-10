@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS "projects" (
 CREATE TABLE IF NOT EXISTS "access" (
 	"id_user"	INTEGER NOT NULL,
 	"id_project"	INTEGER NOT NULL,
-	"isWriteable"	BOOL NOT NULL DEFAULT 0,
+	"canWrite"	BOOL NOT NULL DEFAULT 0,
 	PRIMARY KEY("id_user","id_project"),
 	CONSTRAINT "fk_project" FOREIGN KEY("id_project") REFERENCES "projects"("id") ON DELETE CASCADE,
 	CONSTRAINT "fk_user" FOREIGN KEY("id_user") REFERENCES "users"("id") ON DELETE CASCADE

@@ -12,13 +12,13 @@ public:
     static Json::Value buildErrorMessage(const std::string& message);
     static Json::Value buildLoginMessage(const std::string& message);
 
-    static Json::Value buildAccessUpdatedMessage(const std::string& targetUser, const int& idProject, bool isWriteable);
+    static Json::Value buildAccessUpdatedMessage(const std::string& targetUser, const int& idProject, bool canWrite);
     static Json::Value buildAccessRevokedMessage(const std::string& targetUser, const int& idProject);
 
     static Json::Value buildCreateProjectMessage(const std::string& projectName, const int& idProject);
     static Json::Value buildDeleteProjectMessage(const int& idProject);
     static Json::Value buildProjectListMessage(const std::vector<Json::Value>& projects);
-    static Json::Value buildProjectInfo(const int& idProject, const std::string& projectName, bool isWriteable);
+    static Json::Value buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite);
 
     inline static const std::string ACTION_KEY = "action";
 
@@ -41,7 +41,7 @@ public:
     inline static const std::string ACCESS_REVOKED_ACTION = "access_revoked";
     inline static const std::string ACCESS_TARGET_KEY = "user";
     inline static const std::string ACCESS_PROJECT_KEY = "project";
-    inline static const std::string ACCESS_WRITEABLE_KEY = "isWriteable";
+    inline static const std::string ACCESS_WRITEABLE_KEY = "canWrite";
 
     inline static const std::string CREATE_PROJECT_ACTION = "create_project";
     inline static const std::string DELETE_PROJECT_ACTION = "delete_project";
@@ -50,7 +50,7 @@ public:
 
     inline static const std::string PROJECT_LIST_ACTION = "project_list";
     inline static const std::string PROJECTS_KEY = "projects";
-    inline static const std::string PROJECT_WRITEABLE_KEY = "isWriteable";
+    inline static const std::string PROJECT_WRITEABLE_KEY = "canWrite";
 
 private:
     static void addAction(Json::Value & json, const std::string & action);

@@ -12,8 +12,8 @@ public:
     };
 
     static void checkProjectAccessHttp(const int& userId, int idProject, bool requireWrite, std::function<void(const drogon::HttpResponsePtr&)> callback, std::function<void()> onAuthorized);
-    static void checkProjectAccessWs(const int& userId, int idProject, bool requireWrite, std::function<void(const DenyReason&)> onDenied, std::function<void(bool isWriteable)> onAuthorized);
+    static void checkProjectAccessWs(const int& userId, int idProject, bool requireWrite, std::function<void(const DenyReason&)> onDenied, std::function<void(bool canWrite)> onAuthorized);
 
 private: 
-    static void checkProjectAccess(const int& userId, int idProject, bool requireWrite, std::function<void(const DenyReason&)> onDenied, std::function<void(bool isWriteable)> onAuthorized);
+    static void checkProjectAccess(const int& userId, int idProject, bool requireWrite, std::function<void(const DenyReason&)> onDenied, std::function<void(bool canWrite)> onAuthorized);
 };

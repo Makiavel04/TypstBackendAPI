@@ -13,7 +13,7 @@ void SocketRoomController::handleNewMessage(const WebSocketConnectionPtr& wsConn
         try{
             json = JsonHelper::parseJson(message);
         }catch(std::exception e){
-            std::cerr << "Erreur lors de l'analyse du message JSON : " << e.what() << std::endl;
+            LOG_ERROR << "[SOCKET] Erreur lors de l'analyse du message JSON : " << e.what() ;
             wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Erreur lors de l'analyse du message JSON : " + std::string(e.what()))));
             return;
         }
@@ -21,17 +21,18 @@ void SocketRoomController::handleNewMessage(const WebSocketConnectionPtr& wsConn
         std::string action = json.get(JsonHelper::ACTION_KEY, "").asString();
 
         if (action == JsonHelper::DIFF_ACTION) {
+            LOG_INFO << "[SOCKET] Received diff from user ID: " << context->id << " in room ID: " << context->room;
             auto diff = json.get(JsonHelper::DIFF_PATCH_KEY, "").asString();
             this->receiveDiffFromUser(context, diff);
 
         } else if(action == JsonHelper::SWITCH_FILE_ACTION){
             std::string newFile = json.get(JsonHelper::SWITCH_FILENAME_KEY, "").asString();
+            LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " is switching to file: " << newFile;
             switchUserFile(context, newFile, wsConnPtr);
 
         }else {
-            std::cerr << "Action inconnue reçue : " << action << std::endl;
+            LOG_ERROR << "[SOCKET] Action inconnue reçue : " << action;
         }
-
 
 
     }
@@ -63,8 +64,8 @@ void SocketRoomController::handleNewConnection(const HttpRequestPtr &req, const 
         wsConnPtr->shutdown(drogon::CloseCode::kViolation, msg);
 
     }, 
-    [this, roomId, wsConnPtr, context](bool isWriteable){ // onAuthorized
-        context->isWriteable = isWriteable;
+    [this, roomId, wsConnPtr, context](bool canWrite){ // onAuthorized
+        context->canWrite = canWrite;
         this->connectUserToRoom(roomId, wsConnPtr);
     });
 }
@@ -88,20 +89,20 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
             _roomManager->addRoom(roomId);
             r = _roomManager->getRoom(roomId);
 
-            if(!r->fileExists(context->workingFile)){
+            if(!r->fileExists(context->workingFile)){ // A voir => ne pas bloquer ou creer un fichier vide si pas de fichier dans le dossier. Plutot
                 throw std::invalid_argument("Le fichier \""+context->workingFile+"\" n'existe pas dans le projet.");
             }
         } 
         catch (const std::exception& e) {
-            std::cerr << "Problème lors de la connexion : " << e.what() << std::endl;
+            LOG_ERROR << "Problème lors de la connexion : " << e.what();
             // Ferme la connexion du client car le projet n'a pas pu être créé
             userConnection->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Problème lors de la connexion : " + std::string(e.what()))));
-            userConnection->forceClose();
+            userConnection->shutdown(drogon::CloseCode::kViolation, "Problème lors de la connexion : " + std::string(e.what()));
             _roomManager->deleteRoom(roomId); // Supprime la room si elle a été créée mais qu'il y a eu un problème
             return;
         }
     }
-
+    LOG_INFO << "[SOCKET] User ID: " << userConnection->getContext<UserContext>()->id << " connected to room ID: " << roomId;
     r->addUser(userConnection);
     //userConnection->send("Connecter au projet de la room "+roomId);
     
@@ -111,10 +112,10 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
 void SocketRoomController::receiveDiffFromUser(std::shared_ptr<UserContext> const & context, std::string const & message){
         if (!context) return;
         else if(context->workingFile.empty()){
-            std::cerr << "L'utilisateur " << context->name << " (ID: " << context->id << ") n'a pas de fichier actif pour envoyer un diff." << std::endl;
+            LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " has no working file set. Cannot process diff.";
             return;
-        }else if(context->isWriteable == false){
-            std::cerr << "L'utilisateur " << context->name << " (ID: " << context->id << ") n'a pas les droits d'écriture pour envoyer un diff." << std::endl;
+        }else if(context->canWrite == false){
+            LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " does not have write access. Cannot process diff.";
             return;
         }
 
@@ -128,9 +129,10 @@ void SocketRoomController::receiveDiffFromUser(std::shared_ptr<UserContext> cons
 
 void SocketRoomController::switchUserFile(std::shared_ptr<UserContext> & context, std::string const & newFile, const WebSocketConnectionPtr& wsConnPtr){
     if(!newFile.empty() and _roomManager->getRoom(context->room)->fileExists(newFile)){
-
+        LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " switched to file: " << newFile;
         context->workingFile = newFile;
     }else{
-        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Le fichier \""+newFile+"\" n'existe pas dans le projet.")));
+        // wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Le fichier \""+newFile+"\" n'existe pas dans le projet.")));
+        LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " attempted to switch to non-existent file: " << newFile;
     }
 }

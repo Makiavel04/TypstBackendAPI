@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DB_PATH="data/typst_backend.db"
+DB_PATH="data/typst_database.db"
 INIT_SQL="sql/init.sql"
 DROP_SQL="sql/drop.sql"
 FAKE_SQL="sql/fake_data.sql"

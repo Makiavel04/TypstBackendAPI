@@ -8,7 +8,7 @@ using namespace drogon;
 class ProjectWorkspaceController : public drogon::HttpController<ProjectWorkspaceController>
 {
   public:
-    inline static const std::string HTTP_PREFIX = "/back/project/{1:id}/workspace/";
+    inline static const std::string HTTP_PREFIX = "/back/projects/{1:id}/workspace";
     inline static const std::filesystem::path PROJECTS_PATH = "data/projects";
 
     METHOD_LIST_BEGIN

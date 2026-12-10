@@ -54,12 +54,12 @@ Json::Value JsonHelper::buildLoginMessage(const std::string& message){
 }
 
 
-Json::Value JsonHelper::buildAccessUpdatedMessage(const std::string& targetUser, const int& idProject, bool isWriteable){
+Json::Value JsonHelper::buildAccessUpdatedMessage(const std::string& targetUser, const int& idProject, bool canWrite){
     Json::Value json;
     addAction(json, JsonHelper::ACCESS_UPDATED_ACTION);
     json[JsonHelper::ACCESS_TARGET_KEY] = targetUser;
     json[JsonHelper::ACCESS_PROJECT_KEY] = idProject;
-    json[JsonHelper::ACCESS_WRITEABLE_KEY] = isWriteable;
+    json[JsonHelper::ACCESS_WRITEABLE_KEY] = canWrite;
 
     return json;
 }
@@ -101,11 +101,11 @@ Json::Value JsonHelper::buildProjectListMessage(const std::vector<Json::Value>& 
 
     return json;
 }
-Json::Value JsonHelper::buildProjectInfo(const int& idProject, const std::string& projectName, bool isWriteable){
+Json::Value JsonHelper::buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite){
     Json::Value json;
     json[JsonHelper::PROJECT_ID_KEY] = idProject;
     json[JsonHelper::PROJECT_NAME_KEY] = projectName;
-    json[JsonHelper::PROJECT_WRITEABLE_KEY] = isWriteable;
+    json[JsonHelper::PROJECT_WRITEABLE_KEY] = canWrite;
     return json;
 }
 

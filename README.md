@@ -1,9 +1,18 @@
 # TypstBackendAPI
 
+Gestion des fichiers ouverts au départ.
+- Quand init la connection WS, pas de fichier chargé (ou alors le fichier principal)
+- Fichier principal a compilé : main.typst, non renomable, non supprimable, ... ou alors une désignation (à mettre en base) ?
 
-1 = Droit en ecriture / lecture
 
-2 = Revoir Le code de mathéo (session et helpers) V
-3 = Gestion dossier tout en idproj V
+Correctifs :
+- register en double sur username
+- ajout d'une liste des users d'un projet
+- logout ?
+- ID pour getFile et revokeAccess ? Normalement connu par client. forcer ./main.typst a id 1 ?
+- Pour action qui passe par la room, garder necessité de room ouverte ou autorisé ? Instancier room pour action ou passer par ailleur
 
-4 = Gérer les rooms quand accès révoqué ou projet delete.
+
+- Import de fichier / png
+- Getfile pour des png ? 
+- GetHtml / ExportPdf

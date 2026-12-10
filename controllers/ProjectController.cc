@@ -24,7 +24,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
 
     // $1 = userId, $2 = projectId
     const std::string insertIntoAccess =
-        "INSERT INTO access (id_user, id_project, iswriteable) " 
+        "INSERT INTO access (id_user, id_project, canWrite) " 
         "SELECT u.id, p.id, 1 "// Ajoute le projet, l'user et le droit d'écriture
         "FROM users u "
         "JOIN projects p ON p.id_owner = u.id " // Lien sur l'utilisateur propriétaire du projet
@@ -35,7 +35,9 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
 
     HttpReqReader reader(req);
     std::string projectName = reader.getString("projectName", HttpReqReader::Source::Body);
+    LOG_INFO << "[PROJECT] Create project request for user ID: " << userId << " with project name: " << projectName;
     if (reader.rejectIfInvalid(callback)) {
+        LOG_ERROR << "[PROJECT] Invalid request parameters.";
         return;
     }
 
@@ -51,6 +53,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
             {
                 if(result.affectedRows() == 0){
                     ResponseHelper::sendJson(callback, drogon::k400BadRequest, JsonHelper::buildErrorMessage("Project creation failed : can't create project."));
+                    LOG_ERROR << "[PROJECT] Project creation failed for user ID: " << userId << " with project name: " << projectName;
                     trans->rollback();
                     return;
                 }
@@ -62,6 +65,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                     {
                         if(accessResult.affectedRows() == 0){
                             ResponseHelper::sendJson(callback, drogon::k400BadRequest, JsonHelper::buildErrorMessage("Project creation failed : can't assign ownership access."));
+                            LOG_ERROR << "[PROJECT] Project creation failed (user: " << userId << ", project: " << projectName << ") : can't assign ownership access.";
                             trans->rollback();
                             return;
                         }
@@ -71,7 +75,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                             if (!fs::exists(projectPath))
                             {
                                 fs::create_directories(projectPath);
-                                LOG_INFO << "Created project directory at: " << projectPath.string();
+                                LOG_INFO << "[PROJECT] Created project directory at: " << projectPath.string();
                             }
                             else{
                                 throw std::runtime_error("Project directory already exists.");
@@ -79,7 +83,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                         }
                         catch (const std::exception &e)
                         {
-                            LOG_ERROR << "Filesystem error creating project directory: " << e.what();
+                            LOG_ERROR << "[PROJECT] Filesystem error creating project directory: " << e.what();
                             ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Project creation failed : can't create project directory."));
                             trans->rollback();
                             return;
@@ -99,7 +103,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
             },
             [trans, callback](const drogon::orm::DrogonDbException &e)
             {
-                LOG_ERROR << "DB Exception during project creation: " << e.base().what();
+                LOG_ERROR << "[PROJECT] DB Exception during project creation: " << e.base().what();
                 ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Database error during project creation."));
                 trans->rollback();
                 return;
@@ -124,6 +128,8 @@ void ProjectController::deleteProject(const drogon::HttpRequestPtr &req, std::fu
                                       "AND id_owner = (SELECT id FROM users AS u WHERE u.id = $2);";
     
 
+    LOG_INFO << "[PROJECT] Delete project request for project ID: " << idProject;
+
     auto dbClient = drogon::app().getDbClient();
 
     dbClient->newTransactionAsync(
@@ -138,6 +144,7 @@ void ProjectController::deleteProject(const drogon::HttpRequestPtr &req, std::fu
                 if (result.affectedRows() == 0)
                 {
                     ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("Project deletion failed : project not found or user is not the owner."));
+                    LOG_ERROR << "[PROJECT] Project deletion failed for (project: " << idProject << ", user: " << userId << ") : project not found or user is not the owner.";
                     trans->rollback();
                     return;
                 }
@@ -148,15 +155,15 @@ void ProjectController::deleteProject(const drogon::HttpRequestPtr &req, std::fu
                     if (fs::exists(projectPath) && fs::is_directory(projectPath))
                     {
                         fs::remove_all(projectPath);
-                        LOG_INFO << "Deleted project directory at: " << projectPath.string();
+                        LOG_INFO << "[PROJECT] Deleted project directory at: " << projectPath.string();
                     }else{
-                        LOG_ERROR << "Project directory does not exist or is not a directory: " << projectPath.string();
+                        LOG_ERROR << "[PROJECT] Project directory does not exist or is not a directory: " << projectPath.string();
                         throw std::runtime_error("Project directory does not exist or is not a directory : " + projectPath.string());
                     }
                 }
                 catch (const std::exception &e)
                 {
-                    LOG_ERROR << "Filesystem error deleting project directory: " << e.what();
+                    LOG_ERROR << "[PROJECT] Filesystem error deleting project directory: " << e.what();
                     ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Project deletion failed : can't delete project directory."));
                     trans->rollback();
                     return;
@@ -166,11 +173,12 @@ void ProjectController::deleteProject(const drogon::HttpRequestPtr &req, std::fu
                 RoomManagerFactory::getInstance()->deleteRoom(idProject);
 
                 ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildDeleteProjectMessage(idProject));
+                LOG_INFO << "[PROJECT] Project deleted successfully for project ID: " << idProject;
                 return;
             },
             [trans, callback](const drogon::orm::DrogonDbException &e)
             {
-                LOG_ERROR << "DB Exception during project deletion: " << e.base().what();
+                LOG_ERROR << "[PROJECT] DB Exception during project deletion: " << e.base().what();
                 ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Database error during project deletion."));
                 trans->rollback();
                 return;
@@ -190,13 +198,14 @@ void ProjectController::getProjectsForUser(
     }
 
     // 
-    const std::string getListProjects = "SELECT DISTINCT p.id, p.name, a.isWriteable "
+    const std::string getListProjects = "SELECT DISTINCT p.id, p.name, a.canWrite "
         "FROM projects p "
         "JOIN access a ON p.id = a.id_project "
         "JOIN users u ON a.id_user = u.id "
         "WHERE u.id = $1;";
 
     auto dbClient = drogon::app().getDbClient();
+    LOG_INFO << "[PROJECT] Fetching projects for user ID: " << userId;
 
     dbClient->execSqlAsync(
         getListProjects,
@@ -209,16 +218,19 @@ void ProjectController::getProjectsForUser(
                 Json::Value projectObj = JsonHelper::buildProjectInfo(
                     row["id"].as<int>(),
                     row["name"].as<std::string>(),
-                    row["isWriteable"].as<bool>());
+                    row["canWrite"].as<bool>());
                     // TODO : Ajouter id_owner
                 projectsList.push_back(projectObj);
             }
             ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildProjectListMessage(projectsList));
+            LOG_INFO << "[PROJECT] Successfully fetched projects for user ID: " << userId;
+            return;
         },
         [callback](const drogon::orm::DrogonDbException &e)
         {
-            LOG_ERROR << "DB Exception during user projects fetch: " << e.base().what();
+            LOG_ERROR << "[PROJECT] DB Exception during user projects fetch: " << e.base().what();
             ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
+            return;
         },
         userId);
 }

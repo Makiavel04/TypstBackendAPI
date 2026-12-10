@@ -22,7 +22,7 @@ class ProjectRoom {
         void broadcastTreechangeNotification();
 
         // Gestion des modifications de droits en live
-        void updateUserAccess(int userId, bool isWriteable);
+        void updateUserAccess(int userId, bool canWrite);
         void revokeUserAccess(int userId);
 
         // Gestions des diffs

@@ -6,7 +6,7 @@ class ProjectController : public drogon::HttpController<ProjectController>
 {
 public:
     METHOD_LIST_BEGIN
-    ADD_METHOD_TO(ProjectController::createProject, "/back/projects", drogon::Post, "AuthFilter");
+    ADD_METHOD_TO(ProjectController::createProject, "/back/projects/create", drogon::Post, "AuthFilter");
     ADD_METHOD_TO(ProjectController::deleteProject, "/back/projects/{idProject}/delete", drogon::Delete, "AuthFilter");
     ADD_METHOD_TO(ProjectController::getProjectsForUser, "/back/projects/list", drogon::Get, "AuthFilter");
     METHOD_LIST_END
