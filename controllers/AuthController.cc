@@ -16,7 +16,7 @@ void AuthController::registerUser(
     }
 
     LOG_INFO << "[REGISTER] New register request.";
-    const std::string insertUserRequest = "INSERT INTO users (username, password_hash) VALUES ($1, $2)"; // VErfiication que pas déjà qqun avec ce pseudo
+    const std::string insertUserRequest = "INSERT INTO users (username, password_hash) VALUES ($1, $2)";
 
     HttpReqReader reader(req);
     std::string username = reader.getString("username", HttpReqReader::Source::Body);
@@ -118,6 +118,23 @@ void AuthController::loginUser(
             return;
         },
         username);
+}
+
+void AuthController::logoutUser(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+    LOG_INFO << "[LOGOUT] Logout request from " << userId;
+    
+    auto session = req->session();
+    if (session){
+        session->clear();
+        LOG_INFO << "[LOGOUT] Session cleared.";
+    }
+
+    ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildLogoutMessage("Logout successful."));
 }
 
 

@@ -54,7 +54,15 @@ Json::Value JsonHelper::buildLoginMessage(const std::string& message){
 }
 
 
-Json::Value JsonHelper::buildAccessUpdatedMessage(const std::string& targetUser, const int& idProject, bool canWrite){
+Json::Value JsonHelper::buildLogoutMessage(const std::string& message){
+    Json::Value json;
+    addAction(json, JsonHelper::LOGOUT_ACTION);
+    json[JsonHelper::MSG_KEY] = message;
+
+    return json;
+}
+
+Json::Value JsonHelper::buildAccessUpdatedMessage(const int& targetUser, const int& idProject, bool canWrite){
     Json::Value json;
     addAction(json, JsonHelper::ACCESS_UPDATED_ACTION);
     json[JsonHelper::ACCESS_TARGET_KEY] = targetUser;
@@ -63,7 +71,7 @@ Json::Value JsonHelper::buildAccessUpdatedMessage(const std::string& targetUser,
 
     return json;
 }
-Json::Value JsonHelper::buildAccessRevokedMessage(const std::string& targetUser, const int& idProject){
+Json::Value JsonHelper::buildAccessRevokedMessage(const int& targetUser, const int& idProject){
     Json::Value json;
     addAction(json, JsonHelper::ACCESS_REVOKED_ACTION);
     json[JsonHelper::ACCESS_TARGET_KEY] = targetUser;
@@ -108,6 +116,56 @@ Json::Value JsonHelper::buildProjectInfo(const int& idProject, const std::string
     json[JsonHelper::PROJECT_WRITEABLE_KEY] = canWrite;
     return json;
 }
+
+
+
+Json::Value JsonHelper::buildUsersListMessage(const std::vector<Json::Value>& users){
+    Json::Value json;
+    addAction(json, JsonHelper::USERS_LIST_ACTION);
+
+    json[JsonHelper::USERS_KEY] = Json::Value(Json::arrayValue);
+
+    for (const auto& user : users) {
+        json[JsonHelper::USERS_KEY].append(user);
+    }
+
+    return json;
+
+}
+
+
+Json::Value JsonHelper::buildUserSumListMessage(const std::vector<Json::Value>& users){
+    Json::Value json;
+    addAction(json, JsonHelper::USERS_LIST_ACTION);
+
+    json[JsonHelper::USERS_KEY] = Json::Value(Json::arrayValue);
+
+    for (const auto& user : users) {
+        json[JsonHelper::USERS_KEY].append(user);
+    }
+
+    return json;
+}
+Json::Value JsonHelper::buildUserSumInfo(const int& idUser, const std::string& username){
+    Json::Value json;
+    json[JsonHelper::USER_ID_KEY] = idUser;
+    json[JsonHelper::USERNAME_KEY] = username;
+    return json;
+}
+
+Json::Value JsonHelper::buildUserInfo(const int& idUser, const std::string& username, bool canWrite){
+    Json::Value json;
+    json[JsonHelper::USER_ID_KEY] = idUser;
+    json[JsonHelper::USERNAME_KEY] = username;
+    json[JsonHelper::USER_WRITEABLE_KEY] = canWrite;
+    return json;
+}
+
+
+
+
+
+
 
 void JsonHelper::addAction(Json::Value & json, std::string const & action){
     json[JsonHelper::ACTION_KEY] = action;

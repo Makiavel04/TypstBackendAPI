@@ -11,14 +11,19 @@ public:
     static Json::Value buildTreeMessage(const Json::Value& tree);
     static Json::Value buildErrorMessage(const std::string& message);
     static Json::Value buildLoginMessage(const std::string& message);
+    static Json::Value buildLogoutMessage(const std::string& message);
 
-    static Json::Value buildAccessUpdatedMessage(const std::string& targetUser, const int& idProject, bool canWrite);
-    static Json::Value buildAccessRevokedMessage(const std::string& targetUser, const int& idProject);
+    static Json::Value buildAccessUpdatedMessage(const int& targetUser, const int& idProject, bool canWrite);
+    static Json::Value buildAccessRevokedMessage(const int& targetUser, const int& idProject);
 
     static Json::Value buildCreateProjectMessage(const std::string& projectName, const int& idProject);
     static Json::Value buildDeleteProjectMessage(const int& idProject);
     static Json::Value buildProjectListMessage(const std::vector<Json::Value>& projects);
     static Json::Value buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite);
+    static Json::Value buildUsersListMessage(const std::vector<Json::Value>& users);
+    static Json::Value buildUserInfo(const int& idUser, const std::string& username, bool canWrite);
+    static Json::Value buildUserSumListMessage(const std::vector<Json::Value>& users);
+    static Json::Value buildUserSumInfo(const int& idUser, const std::string& username);
 
     inline static const std::string ACTION_KEY = "action";
 
@@ -36,6 +41,7 @@ public:
     inline static const std::string TREE_CONTENT_KEY = "content";
 
     inline static const std::string LOGIN_ACTION = "login";
+    inline static const std::string LOGOUT_ACTION = "logout";
 
     inline static const std::string ACCESS_UPDATED_ACTION = "access_updated";
     inline static const std::string ACCESS_REVOKED_ACTION = "access_revoked";
@@ -46,11 +52,17 @@ public:
     inline static const std::string CREATE_PROJECT_ACTION = "create_project";
     inline static const std::string DELETE_PROJECT_ACTION = "delete_project";
     inline static const std::string PROJECT_NAME_KEY = "project_name";
-    inline static const std::string PROJECT_ID_KEY = "project_id";
+    inline static const std::string PROJECT_ID_KEY = "id";
 
     inline static const std::string PROJECT_LIST_ACTION = "project_list";
     inline static const std::string PROJECTS_KEY = "projects";
     inline static const std::string PROJECT_WRITEABLE_KEY = "canWrite";
+
+    inline static const std::string USERS_LIST_ACTION = "users_list";
+    inline static const std::string USERS_KEY = "users";
+    inline static const std::string USERNAME_KEY = "username";
+    inline static const std::string USER_ID_KEY = "id";
+    inline static const std::string USER_WRITEABLE_KEY = "canWrite";
 
 private:
     static void addAction(Json::Value & json, const std::string & action);

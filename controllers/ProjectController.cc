@@ -235,4 +235,47 @@ void ProjectController::getProjectsForUser(
         userId);
 }
 
-//TODO : Liste des users projets
+void getUsersForProject(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+
+
+    std::string getListUsers = "SELECT u.id, u.username, a.canWrite "
+        "FROM users u "
+        "JOIN access a ON u.id = a.id_user "
+        "WHERE a.id_project = $1;";
+
+    auto dbClient = drogon::app().getDbClient();
+    LOG_INFO << "[PROJECT] Fetching users for project ID: " << idProject;
+
+    dbClient->execSqlAsync(
+        getListUsers,
+        [callback, idProject](const drogon::orm::Result &result)
+        {
+            std::vector<Json::Value> usersList;
+
+            for (auto const &row : result)
+            {
+                Json::Value userObj = JsonHelper::buildUserInfo(
+                    row["id"].as<int>(),
+                    row["username"].as<std::string>(),
+                    row["canWrite"].as<bool>());
+                usersList.push_back(userObj);
+            }
+
+            ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildUsersListMessage(usersList));
+            LOG_INFO << "[PROJECT] Successfully fetched users for project ID: " << idProject;
+            return;
+        },
+        [callback](const drogon::orm::DrogonDbException &e)
+        {
+            LOG_ERROR << "[PROJECT] DB Exception during project users fetch: " << e.base().what();
+            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
+            return;
+        },
+        idProject
+    );
+}
