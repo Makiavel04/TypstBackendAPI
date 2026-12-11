@@ -7,6 +7,7 @@
 #include "utils/SessionHelper.h"
 #include "utils/HttpReqReader.h"
 #include "services/roomManagerFactory.h"
+#include "services/projectAccessGuard.h"
 
 namespace fs = std::filesystem;
 
@@ -198,7 +199,7 @@ void ProjectController::getProjectsForUser(
     }
 
     // 
-    const std::string getListProjects = "SELECT DISTINCT p.id, p.name, a.canWrite "
+    const std::string getListProjects = "SELECT DISTINCT p.id, p.name, a.canWrite, p.id_owner "
         "FROM projects p "
         "JOIN access a ON p.id = a.id_project "
         "JOIN users u ON a.id_user = u.id "
@@ -218,7 +219,9 @@ void ProjectController::getProjectsForUser(
                 Json::Value projectObj = JsonHelper::buildProjectInfo(
                     row["id"].as<int>(),
                     row["name"].as<std::string>(),
-                    row["canWrite"].as<bool>());
+                    row["canWrite"].as<bool>(),
+                    row["id_owner"].as<int>()
+                );
                     // TODO : Ajouter id_owner
                 projectsList.push_back(projectObj);
             }
@@ -235,7 +238,7 @@ void ProjectController::getProjectsForUser(
         userId);
 }
 
-void getUsersForProject(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject){
+void ProjectController::getUsersForProject(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject){
     int userId = SessionHelper::getUserIdFromSession(req);
     if (userId == -1) {
         ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
@@ -251,31 +254,62 @@ void getUsersForProject(const drogon::HttpRequestPtr &req, std::function<void(co
     auto dbClient = drogon::app().getDbClient();
     LOG_INFO << "[PROJECT] Fetching users for project ID: " << idProject;
 
-    dbClient->execSqlAsync(
-        getListUsers,
-        [callback, idProject](const drogon::orm::Result &result)
-        {
-            std::vector<Json::Value> usersList;
-
-            for (auto const &row : result)
+    ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, false, callback, [getListUsers, callback, idProject, dbClient](){
+        dbClient->execSqlAsync(
+            getListUsers,
+            [callback, idProject](const drogon::orm::Result &result)
             {
-                Json::Value userObj = JsonHelper::buildUserInfo(
-                    row["id"].as<int>(),
-                    row["username"].as<std::string>(),
-                    row["canWrite"].as<bool>());
-                usersList.push_back(userObj);
-            }
+                std::vector<Json::Value> usersList;
 
-            ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildUsersListMessage(usersList));
-            LOG_INFO << "[PROJECT] Successfully fetched users for project ID: " << idProject;
-            return;
-        },
-        [callback](const drogon::orm::DrogonDbException &e)
-        {
-            LOG_ERROR << "[PROJECT] DB Exception during project users fetch: " << e.base().what();
-            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
-            return;
-        },
-        idProject
-    );
+                for (auto const &row : result)
+                {
+                    Json::Value userObj = JsonHelper::buildUserInfo(
+                        row["id"].as<int>(),
+                        row["username"].as<std::string>(),
+                        row["canWrite"].as<bool>());
+                    usersList.push_back(userObj);
+                }
+
+                ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildUsersListMessage(usersList));
+                LOG_INFO << "[PROJECT] Successfully fetched users for project ID: " << idProject;
+                return;
+            },
+            [callback](const drogon::orm::DrogonDbException &e)
+            {
+                LOG_ERROR << "[PROJECT] DB Exception during project users fetch: " << e.base().what();
+                ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
+                return;
+            },
+            idProject
+        );
+
+    });
+
 }
+
+void ProjectController::getProjectOutput(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+
+    LOG_INFO << "[PROJECT] Export request for project ID: " << idProject;
+
+    ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, false, callback, [userId, idProject, callback](){
+
+        std::filesystem::path filepath = EXPORTS_PATH / std::to_string(idProject) / EXPORT_FILE;
+        
+        if (!std::filesystem::exists(filepath)) {
+            LOG_ERROR << "[PROJECT] Export file not found for project ID: " << idProject;
+            ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("Export file not found."));
+            return;
+        }
+
+        ResponseHelper::sendFile(callback, drogon::k200OK, filepath);
+        LOG_INFO << "[PROJECT] Successfully sent export file for project ID: " << idProject;
+        return;
+
+    });
+
+}       

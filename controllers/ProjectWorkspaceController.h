@@ -2,6 +2,7 @@
 
 #include <drogon/HttpController.h>
 #include <filesystem>
+#include "services/projectRoom.h"
 
 using namespace drogon;
 
@@ -38,4 +39,5 @@ class ProjectWorkspaceController : public drogon::HttpController<ProjectWorkspac
     void renameProjectFileOrDirectory(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
     void moveProjectFileOrDirectory(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
 
+    static bool checkPreconditon(const std::shared_ptr<ProjectRoom> room, int userId, int idProject, std::function<void (const drogon::HttpResponsePtr &)> callback);
 };

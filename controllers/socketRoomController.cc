@@ -42,14 +42,14 @@ void SocketRoomController::handleNewConnection(const HttpRequestPtr &req, const 
 {
     int roomId = std::atoi(req->getParameter("room").c_str());
     std::string name = req->getParameter("name");
-    std::string workingFile = req->getParameter("filename");
+    //std::string workingFile = req->getParameter("filename");
     
 
     auto context = std::make_shared<UserContext>();
     context->id = req->session()->get<int>("userId"); // filtre avant pour vérifier que user est co . Cela refuse le handshake si user pas co
     context->name = name;
     context->room = roomId;
-    context->workingFile = workingFile;
+    context->workingFile = "";
 
     wsConnPtr->setContext(context);
 

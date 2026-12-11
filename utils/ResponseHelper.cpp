@@ -21,3 +21,22 @@ void ResponseHelper::sendEmpty(std::function<void(const drogon::HttpResponsePtr 
     resp->setStatusCode(statusCode);
     callback(resp);
 }
+
+void ResponseHelper::sendFile(std::function<void(const drogon::HttpResponsePtr &)> callback, drogon::HttpStatusCode statusCode, const std::filesystem::path &filePath){
+    std::string ext = filePath.extension().string();
+
+    drogon::ContentType contentType = drogon::CT_TEXT_PLAIN; // Default content type
+    if(ext == ".png"){
+        contentType = drogon::CT_IMAGE_PNG;
+    }else if(ext == ".jpg" || ext == ".jpeg"){
+        contentType = drogon::CT_IMAGE_JPG;
+    }else if(ext == ".svg"){
+        contentType = drogon::CT_IMAGE_SVG_XML;
+    }else if(ext == ".pdf"){
+        contentType = drogon::CT_APPLICATION_PDF;
+    }
+    
+    auto resp = drogon::HttpResponse::newFileResponse(filePath, filePath.filename().string(), contentType);
+    resp->setStatusCode(statusCode);
+    callback(resp);
+}

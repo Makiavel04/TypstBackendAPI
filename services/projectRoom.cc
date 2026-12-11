@@ -7,7 +7,12 @@
 #include "utils/filepathHelper.h"
 
 ProjectRoom::ProjectRoom(int id)
-    :_roomId(id),_path(ProjectRoom::PROJECTS_PATH / std::to_string(id)),_mainFile("main.typst"),_diffs(),_mutex_diffs(),_timerId(),_mutex_idfile(),_idToFile(),_fileToId(),_lastIdFile(0),_mutex_tree(),_actualTree(){
+    :_roomId(id),_path(ProjectRoom::PROJECTS_PATH / std::to_string(id)),
+    _mainFile("main.typst"),
+    _diffs(),_mutex_diffs(),_timerId(),_mutex_idfile(),
+    _idToFile(),_fileToId(),_lastIdFile(0)
+    ,_mutex_tree(),_actualTree(),
+    _dockerHandler(id, _path, ProjectRoom::EXPORT_PATH / std::to_string(id)){
     
     
     try{
@@ -32,38 +37,87 @@ ProjectRoom::ProjectRoom(int id)
         this->applyDiffs();
     });
     LOG_INFO << "[ROOM] Project room " << id << " created successfully.";
+
+
+    //Récupération du fichier principal du projet => sql
+
+
+    _dockerHandler.startContainer();
+    _dockerHandler.startWatching(_mainFile);
 }
 
 ProjectRoom::~ProjectRoom() {
     drogon::app().getLoop()->invalidateTimer(_timerId);
+    _dockerHandler.stopWatching();
+    _dockerHandler.stopContainer();
+    LOG_INFO << "[ROOM] Project room " << _roomId << " destroyed.";
+}
+
+void ProjectRoom::setMainFile(const std::filesystem::path& mainFile){
+    if(FilepathHelper::verifyPathTraversal(_path, mainFile)){
+        _mainFile = mainFile;
+        LOG_INFO << "[ROOM] Project room " << _roomId << ": Main file set to " << mainFile.string();
+
+        _dockerHandler.restartWatching(_mainFile);
+    }else{
+        LOG_ERROR << "[ROOM] Project room " << _roomId << ": Invalid main file path " << mainFile.string();
+        throw std::invalid_argument("Invalid main file path.");
+    }
+    
 }
 
 void ProjectRoom::addUser(const drogon::WebSocketConnectionPtr& user){
-    _usersConnection.insert(user);
+    {
+        std::lock_guard<std::mutex> lock(_mutex_connections);
+        _usersConnection.insert(user);
+    }
+    
     auto context = user->getContext<UserContext>();
     LOG_INFO << "[ROOM] Room ("<<_roomId<<") joined by "<<context->name;
 }
 
+bool ProjectRoom::isUserConnected(const int& idUser)  const{
+    LOG_INFO << "[ROOM] Checking if user with ID " << idUser << " is connected to room " << _roomId;
+    std::lock_guard<std::mutex> lock(_mutex_connections);
+    for(auto user : _usersConnection){
+        auto context = user->getContext<UserContext>();
+        if(context->id == idUser){
+            return true;
+        }
+    }
+    return false;
+}
+
 void ProjectRoom::removeUser(const drogon::WebSocketConnectionPtr& user){
-    _usersConnection.erase(user);
+    {
+        std::lock_guard<std::mutex> lock(_mutex_connections);
+        _usersConnection.erase(user);
+    }
     auto context = user->getContext<UserContext>();
     LOG_INFO << "[ROOM] Room ("<<_roomId<<") quitted by "<<context->name;
 }
 
 void ProjectRoom::broadcastDiff(TextDiff const & diff){
     LOG_INFO << "[ROOM] Project "<<_roomId<<": Broadcasting diff from user "<<diff.userId<<", for file "<<diff.filename;
-    for(auto user : _usersConnection){
-        auto context = user->getContext<UserContext>();
-        if((context->id != diff.userId) && (context->workingFile == diff.filename)){
-            user->send(JsonHelper::jsonToString(JsonHelper::buildDiffMessage(diff.diff)));
+    
+    {
+        std::lock_guard<std::mutex> lock(_mutex_connections);
+        for(auto user : _usersConnection){
+            auto context = user->getContext<UserContext>();
+            if((context->id != diff.userId) && (context->workingFile == diff.filename)){
+                user->send(JsonHelper::jsonToString(JsonHelper::buildDiffMessage(diff.diff)));
+            }
         }
     }
 }
 
 void ProjectRoom::broadcastTreechangeNotification(){
     LOG_INFO << "[ROOM] Project "<<_roomId<<": Broadcasting tree change notification.";
-    for(auto user : _usersConnection){
-        user->send(JsonHelper::jsonToString(JsonHelper::buildTreeChangeNotif()));
+    {
+        std::lock_guard<std::mutex> lock(_mutex_connections);
+        for(auto user : _usersConnection){
+            user->send(JsonHelper::jsonToString(JsonHelper::buildTreeChangeNotif()));
+        }
     }
 }
 
@@ -383,28 +437,35 @@ void ProjectRoom::updateFileFromMemory(int fileId, const std::string & newRelati
 
 
 void ProjectRoom::updateUserAccess(int userId, bool canWrite){
-    for(auto user : _usersConnection){
-        auto context = user->getContext<UserContext>();
-        if(context->id == userId){ // Ferme tous les onglets 
-            context->canWrite = canWrite;
-            LOG_INFO << "[ROOM] Project "<<_roomId<<": Updated access for user "<<context->name<<" to "<<(canWrite ? "writeable" : "read-only");
+    {
+        std::lock_guard<std::mutex> lock(_mutex_connections);
+        for(auto user : _usersConnection){
+            auto context = user->getContext<UserContext>();
+            if(context->id == userId){ // Ferme tous les onglets 
+                context->canWrite = canWrite;
+                LOG_INFO << "[ROOM] Project "<<_roomId<<": Updated access for user "<<context->name<<" to "<<(canWrite ? "writeable" : "read-only");
+            }
         }
     }
+    
 }
 
 void ProjectRoom::revokeUserAccess(int userId){
     std::vector<drogon::WebSocketConnectionPtr> usersToRemove;
-    for(auto user : _usersConnection){
-        auto context = user->getContext<UserContext>();
-        if(context->id == userId){
-            usersToRemove.push_back(user);
+    {
+        std::lock_guard<std::mutex> lock(_mutex_connections);
+        for(auto user : _usersConnection){
+            auto context = user->getContext<UserContext>();
+            if(context->id == userId){
+                usersToRemove.push_back(user);
+            }
         }
     }
 
     for(auto user : usersToRemove){
         auto context = user->getContext<UserContext>();
         removeUser(user);
-        user->send(JsonHelper::jsonToString(JsonHelper::buildAccessRevokedMessage(context->name, _roomId)));
+        user->send(JsonHelper::jsonToString(JsonHelper::buildAccessRevokedMessage(context->id, _roomId)));
         LOG_INFO << "[ROOM] Project "<<_roomId<<": Revoked access for user "<<context->name<<" and removed from room.";
         user->shutdown(drogon::CloseCode::kViolation, "L'accès au projet vous a été retiré.");
     }

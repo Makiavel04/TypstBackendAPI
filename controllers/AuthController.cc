@@ -11,7 +11,9 @@ void AuthController::registerUser(
     const drogon::HttpRequestPtr &req,
     std::function<void(const drogon::HttpResponsePtr &)> &&callback)
 {
-    if(isUserAuthenticated(req, callback)){
+    if(SessionHelper::getUserIdFromSession(req) != -1){
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User already authenticated."));
+        LOG_ERROR << "[REGISTER] User already authenticated.";
         return;
     }
 
@@ -66,10 +68,11 @@ void AuthController::loginUser(
     const drogon::HttpRequestPtr &req,
     std::function<void(const drogon::HttpResponsePtr &)> &&callback)
 {
-    if(isUserAuthenticated(req, callback)){
+    if(SessionHelper::getUserIdFromSession(req) != -1){
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User already authenticated."));
+        LOG_ERROR << "[LOGIN] User already authenticated.";
         return;
     }
-
     LOG_INFO << "[LOGIN] New login request.";
     const std::string fetchUserRequest = "SELECT id, password_hash FROM users WHERE username = $1";
     
@@ -138,11 +141,12 @@ void AuthController::logoutUser(const drogon::HttpRequestPtr &req, std::function
 }
 
 
-bool AuthController::isUserAuthenticated(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> callback){
-    if(SessionHelper::getUserIdFromSession(req) != -1){
-        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User already authenticated."));
-        LOG_ERROR << "[AUTH] User already authenticated.";
-        return true;
+void AuthController::isUserAuthenticated(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return; 
     }
-    return false;
+
+    ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildLoginMessage("User is authenticated."));
 }

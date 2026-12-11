@@ -3,7 +3,7 @@
 #include <drogon/WebSocketController.h>
 #include <mutex>
 #include <queue>
-
+#include <services/DockerHandler.h>
 
 struct TextDiff{
     int userId;
@@ -18,6 +18,7 @@ class ProjectRoom {
 
         void addUser(const drogon::WebSocketConnectionPtr& user);
         void removeUser(const drogon::WebSocketConnectionPtr& user);
+        bool isUserConnected(const int& idUser) const;
         void broadcastDiff(TextDiff const & diff);
         void broadcastTreechangeNotification();
 
@@ -39,6 +40,7 @@ class ProjectRoom {
 
         void moveFileOrDirectory(int fileId, const std::string& newFilename, bool renaming);
 
+        void setMainFile(const std::filesystem::path& mainFile);
 
         Json::Value getProjectTreeJson();
 
@@ -51,11 +53,13 @@ class ProjectRoom {
         void updateFileFromMemory(int fileId, const std::string & newRelativePath);
 
         inline static const std::filesystem::path PROJECTS_PATH = "data/projects"; // Localisation des projets sur le serveur
+        inline static const std::filesystem::path EXPORT_PATH = "data/out"; // Localisation des exports sur le serveur
 
         int _roomId;
         trantor::TimerId _timerId;
         std::filesystem::path _path;
-        std::string _mainFile;
+        std::filesystem::path _mainFile;
+        mutable std::mutex _mutex_connections;
         std::unordered_set<drogon::WebSocketConnectionPtr> _usersConnection;
 
         std::mutex _mutex_diffs;
@@ -68,4 +72,5 @@ class ProjectRoom {
         std::mutex _mutex_tree;
         Json::Value _actualTree;
     
+        DockerHandler _dockerHandler;
 };

@@ -14,11 +14,6 @@ void ProjectAccessController::setProjectAccess(const drogon::HttpRequestPtr &req
         return;
     }
 
-    // $1 = id_project; $2 = target_username;
-    const std::string getTargetUserId = "SELECT cible.id FROM users AS cible "
-        "JOIN projects AS p ON p.id = $1 "
-        "WHERE cible.username = $2 AND cible.id <> p.id_owner"; // Vérifie que l'utilisateur cible n'est pas le propriétaire du projet.
-
     // $1 = canWrite; $2 = id_project; $3 = target_user_id ; $4 = requesting_user_id;
     const std::string addToAccess = "INSERT INTO access (id_user, id_project, canWrite) " // Insert des éléments dans access
         "SELECT cible.id, p.id, $1 " // les éléments à insérer sont l'id de l'utilisateur cible, l'id du projet et le booléen canWrite
@@ -42,18 +37,7 @@ void ProjectAccessController::setProjectAccess(const drogon::HttpRequestPtr &req
 
     auto dbClient = drogon::app().getDbClient();
 
-    // dbClient->execSqlAsync(
-    //     getTargetUserId,
-    //     [dbClient, addToAccess, callback, targetId, idProject, canWrite, requestingUserId](const drogon::orm::Result &result){
-    //         if(result.empty())
-    //         {
-    //             ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("Target user not found or is the project owner."));
-    //             LOG_ERROR << "[ACCESS] Target user not found or is the project owner: " << targetId;
-    //             return;
-    //         }
-
-    //         int targetUserId = result[0]["id"].as<int>();
-
+   
             dbClient->execSqlAsync(
                 addToAccess,
                 [callback, targetId, idProject, canWrite](const drogon::orm::Result &result)
@@ -171,57 +155,4 @@ void ProjectAccessController::revokeAccess(const drogon::HttpRequestPtr &req, st
     // );
 
     
-}
-
-void ProjectAccessController::getUsersFromPattern(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback)
-{
-    int requestingUserId = SessionHelper::getUserIdFromSession(req);
-    if (requestingUserId == -1) {
-        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
-        return;
-    }
-
-    std::string getUsers = "SELECT id, username "
-        "FROM users "
-        "WHERE LOWER(username) LIKE LOWER($1) "
-        "ORDER BY username ASC "
-        "LIMIT $2;";
-
-    HttpReqReader reader(req);
-    std::string pattern = reader.getString("pattern", HttpReqReader::Source::Body);
-    LOG_INFO << "[USERS] Fetching users on pattern: " << pattern;
-    if(reader.rejectIfInvalid(callback)) {
-        LOG_ERROR << "[USERS] Invalid request parameters.";
-        return;
-    }
-
-    auto dbClient = drogon::app().getDbClient();
-
-    dbClient->execSqlAsync(
-        getUsers,
-        [callback, pattern](const drogon::orm::Result &result)
-        {
-            std::vector<Json::Value> usersList;
-
-            for (auto const &row : result)
-            {
-                Json::Value userObj = JsonHelper::buildUserSumInfo(
-                    row["id"].as<int>(),
-                    row["username"].as<std::string>());
-                usersList.push_back(userObj);
-            }
-
-            ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildUserSumListMessage(usersList));
-            LOG_INFO << "[USERS] Successfully fetched users on pattern: " << pattern;
-            return;
-        },
-        [callback](const drogon::orm::DrogonDbException &e)
-        {
-            LOG_ERROR << "[USERS] DB Exception during users fetch: " << e.base().what();
-            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
-            return;
-        },
-        "%" + pattern + "%", 
-        10 // Limite à 10 résultats pour éviter de surcharger la réponse
-    );
 }
