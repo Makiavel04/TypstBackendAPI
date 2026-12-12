@@ -8,7 +8,7 @@
 
 ProjectRoom::ProjectRoom(int id)
     :_roomId(id),_path(ProjectRoom::PROJECTS_PATH / std::to_string(id)),
-    _mainFile("main.typst"),
+    _idMainFile(-1),
     _diffs(),_mutex_diffs(),_timerId(),_mutex_idfile(),
     _idToFile(),_fileToId(),_lastIdFile(0)
     ,_mutex_tree(),_actualTree(),
@@ -31,7 +31,27 @@ ProjectRoom::ProjectRoom(int id)
         throw; // Relance l'exception
     }
     
+
+
     _actualTree = createProjectTreeJson(_path);
+
+    //Récupération du fichier principal du projet => sql
+    auto dbClient = drogon::app().getDbClient("sync");
+    std::string query = "SELECT main_file FROM projects WHERE id = $1;";
+    auto result = dbClient->execSqlSync(query, _roomId);
+    if(result.size() == 0){
+        LOG_ERROR << "[ROOM] Project " << id << " not found in database.";
+        throw std::runtime_error("Project not found in database.");
+    }
+
+    std::string mainFile = result[0]["main_file"].as<std::string>();
+
+    _idMainFile = getIdFromFilename(mainFile);
+    if(_idMainFile == -1){
+        LOG_ERROR << "[ROOM] Main file " << mainFile << " not found in project " << id << ".";
+        throw std::runtime_error("Main file not found in project.");
+    }
+
 
     _timerId = drogon::app().getLoop()->runEvery(1, [this](){
         this->applyDiffs();
@@ -39,31 +59,54 @@ ProjectRoom::ProjectRoom(int id)
     LOG_INFO << "[ROOM] Project room " << id << " created successfully.";
 
 
-    //Récupération du fichier principal du projet => sql
 
 
     _dockerHandler.startContainer();
-    _dockerHandler.startWatching(_mainFile);
+    _dockerHandler.startWatching(mainFile);
 }
 
 ProjectRoom::~ProjectRoom() {
     drogon::app().getLoop()->invalidateTimer(_timerId);
     _dockerHandler.stopWatching();
     _dockerHandler.stopContainer();
+
+    {
+        std::lock_guard<std::mutex> lock(_mutex_connections);
+        for(auto user : _usersConnection){
+            user->shutdown(drogon::CloseCode::kNormalClosure, "Project room closed.");
+        }
+    }
     LOG_INFO << "[ROOM] Project room " << _roomId << " destroyed.";
 }
 
-void ProjectRoom::setMainFile(const std::filesystem::path& mainFile){
+void ProjectRoom::setMainFile(int newId){
+    std::optional<std::string> mainFileOpt = getFilenameFromId(newId);
+    if(!mainFileOpt.has_value()){
+        LOG_ERROR << "[ROOM] Project room " << _roomId << ": File ID "<< newId << " not found in project.";
+        throw std::invalid_argument("File ID not found in project.");
+    }
+    
+    std::filesystem::path mainFile(mainFileOpt.value());
+
+    
+
     if(FilepathHelper::verifyPathTraversal(_path, mainFile)){
-        _mainFile = mainFile;
+        _idMainFile = newId;
         LOG_INFO << "[ROOM] Project room " << _roomId << ": Main file set to " << mainFile.string();
 
-        _dockerHandler.restartWatching(_mainFile);
+        _dockerHandler.restartWatching(mainFile);
     }else{
         LOG_ERROR << "[ROOM] Project room " << _roomId << ": Invalid main file path " << mainFile.string();
         throw std::invalid_argument("Invalid main file path.");
     }
-    
+}
+
+int ProjectRoom::getMainFileId() const {
+    return _idMainFile;
+}
+
+bool ProjectRoom::isMainFile(int fileId) const {
+    return fileId == _idMainFile;
 }
 
 void ProjectRoom::addUser(const drogon::WebSocketConnectionPtr& user){
@@ -98,13 +141,13 @@ void ProjectRoom::removeUser(const drogon::WebSocketConnectionPtr& user){
 }
 
 void ProjectRoom::broadcastDiff(TextDiff const & diff){
-    LOG_INFO << "[ROOM] Project "<<_roomId<<": Broadcasting diff from user "<<diff.userId<<", for file "<<diff.filename;
+    LOG_INFO << "[ROOM] Project "<<_roomId<<": Broadcasting diff from user "<<diff.userId<<", for file "<<diff.fileId;
     
     {
         std::lock_guard<std::mutex> lock(_mutex_connections);
         for(auto user : _usersConnection){
             auto context = user->getContext<UserContext>();
-            if((context->id != diff.userId) && (context->workingFile == diff.filename)){
+            if((context->id != diff.userId) && (context->workingFile == diff.fileId)){
                 user->send(JsonHelper::jsonToString(JsonHelper::buildDiffMessage(diff.diff)));
             }
         }
@@ -121,11 +164,11 @@ void ProjectRoom::broadcastTreechangeNotification(){
     }
 }
 
-void ProjectRoom::addDiff(int userId, std::string filename, std::string diff){
+void ProjectRoom::addDiff(int userId, int fileId, std::string diff){
     std::lock_guard<std::mutex> lock(_mutex_diffs);
     TextDiff td;
     td.userId = userId;
-    td.filename = filename;
+    td.fileId = fileId;
     td.diff = diff;
     _diffs.push(td);
     //fin de block détruit le lock_guard et libère le mutex
@@ -163,14 +206,16 @@ void ProjectRoom::applyDiffs(){
 }
 
 bool ProjectRoom::applyPatchToProject(std::string const & patch){
-    std::string tempPatchPath = _path / "temp.patch";
+    std::filesystem::path tempPatchPath("data/tmp/"+ std::to_string(_roomId) +".patch");
     std::ofstream patchFile(tempPatchPath);
     if (!patchFile.is_open()) return false;
     patchFile << patch;
     patchFile.close();
 
 
-    std::string command = "patch -f -N --fuzz=3 --no-backup-if-mismatch -V never -d " + _path.string() + " -p0 -s -u < " + tempPatchPath;
+    std::string command = "patch -f -N --fuzz=3 --no-backup-if-mismatch -V never -r /dev/null -d " + _path.string() + " -p0 -s -u < " + tempPatchPath.string();
+    //patch -d data/projects/<id> -p0 -u -s -i data/tmp/<id>.patch \
+    //  --no-backup-if-mismatch -r /dev/null
     int result = std::system(command.c_str());
 
     std::filesystem::remove(tempPatchPath);
@@ -179,6 +224,7 @@ bool ProjectRoom::applyPatchToProject(std::string const & patch){
 }
 
 bool ProjectRoom::fileExists(std::filesystem::path const & filename) const{
+    if(!FilepathHelper::verifyPathTraversal(_path, filename)) return false; // Si on tente de vérifier en dehors du projet, on dit false.
     return std::filesystem::exists(_path / filename);
 }
 
@@ -378,12 +424,8 @@ Json::Value ProjectRoom::createProjectTreeJson(const std::filesystem::path & p){
         //Récuperation des enfants
         Json::Value children(Json::arrayValue);
         for(const auto & entry : std::filesystem::directory_iterator(p)){
-            // Filtrage des fichiers temporaires / cachés (.patch, .rej, .orig, etc.)
             std::string filename = entry.path().filename().string();
-            if (filename.rfind(".", 0) == 0 || 
-                filename.find(".patch") != std::string::npos ||
-                filename.find(".rej") != std::string::npos ||
-                filename.find(".orig") != std::string::npos) {
+            if (filename.rfind(".", 0) == 0) {
                 continue;
             }
 
@@ -409,6 +451,15 @@ std::optional<std::string> ProjectRoom::getFilenameFromId(int id) const {
         return it->second; // Converti implicitement en std::optional<std::string>
     }
     return std::nullopt;   // Ok car le type de retour est std::optional
+}
+
+int ProjectRoom::getIdFromFilename(const std::string& filename) const {
+    std::lock_guard<std::mutex> lock(_mutex_idfile);
+    auto it = _fileToId.find(filename);
+    if (it != _fileToId.end()) {
+        return it->second;
+    }
+    return -1; // Retourne -1 si le fichier n'est pas trouvé
 }
 
 void ProjectRoom::addFileToMemory(const std::string & relativePath){
@@ -469,4 +520,9 @@ void ProjectRoom::revokeUserAccess(int userId){
         LOG_INFO << "[ROOM] Project "<<_roomId<<": Revoked access for user "<<context->name<<" and removed from room.";
         user->shutdown(drogon::CloseCode::kViolation, "L'accès au projet vous a été retiré.");
     }
+}
+
+bool ProjectRoom::isEmpty() const {
+    std::lock_guard<std::mutex> lock(_mutex_connections);
+    return _usersConnection.empty();
 }

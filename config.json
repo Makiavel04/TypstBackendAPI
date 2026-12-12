@@ -12,6 +12,12 @@
             "rdbms": "sqlite3",
             "filename": "./data/typst_database.db",
             "number_of_connections": 1
+        },
+        {
+            "name": "sync",
+            "rdbms": "sqlite3",
+            "filename": "./data/typst_database.db",
+            "number_of_connections": 1
         }
     ],
     "app": {

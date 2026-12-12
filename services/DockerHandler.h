@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <vector>
+#include <mutex>
 
 class DockerHandler {
 public:
@@ -28,4 +29,6 @@ private:
 
     bool _isStarted;
     bool _isWatching;
+
+    std::recursive_mutex _mutex;
 };

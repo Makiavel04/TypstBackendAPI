@@ -154,6 +154,15 @@ Json::Value JsonHelper::buildUserSumInfo(const int& idUser, const std::string& u
     return json;
 }
 
+Json::Value JsonHelper::buildChangeMainFileMessage(int idProject, const std::string& filename){
+    Json::Value json;
+    addAction(json, JsonHelper::CHANGE_MAIN_FILE_ACTION);
+    json[JsonHelper::PROJECT_ID_KEY] = idProject;
+    json[JsonHelper::SWITCH_FILENAME_KEY] = filename;
+    return json;
+}
+
+
 Json::Value JsonHelper::buildUserInfo(const int& idUser, const std::string& username, bool canWrite){
     Json::Value json;
     json[JsonHelper::USER_ID_KEY] = idUser;

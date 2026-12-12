@@ -6,6 +6,7 @@
 #include "services/projectAccessGuard.h"
 #include "utils/HttpReqReader.h"
 #include "utils/filepathHelper.h"
+#include "services/MainFileHandler.h"
 
 void ProjectWorkspaceController::getProjectTree(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject){
     int userId = SessionHelper::getUserIdFromSession(req);
@@ -22,17 +23,6 @@ void ProjectWorkspaceController::getProjectTree(const drogon::HttpRequestPtr& re
             if(checkPreconditon(room, userId, idProject, callback) == false){
                 return;
             }
-            // if (room == nullptr) {
-            //     ResponseHelper::sendJson(callback, drogon::k404NotFound,
-            //     JsonHelper::buildErrorMessage("Le projet n'est pas ouvert."));
-            //     LOG_ERROR << "[WORKSPACE] Project room not found for project ID: " << idProject;
-            //     return;
-            // }else if(!room->isUserConnected(userId)){
-            //     Json::Value jsonRoot = JsonHelper::buildErrorMessage("User is not connected to the project room.");
-            //     ResponseHelper::sendJson(callback, drogon::k403Forbidden, jsonRoot);
-            //     LOG_ERROR << "[WORKSPACE] User ID: " << userId << " is not connected to project room for project ID: " << idProject;
-            //     return;
-            // }
 
             
             // Trouver le dossier du projet
@@ -220,6 +210,27 @@ void ProjectWorkspaceController::deleteProjectFileOrDirectory(const drogon::Http
                 return;
             }
 
+            std::optional<std::string> mainOpt = room->getFilenameFromId(room->getMainFileId());
+            std::optional<std::string> targetOpt = room->getFilenameFromId(fileId);
+            std::filesystem::path mainPath;
+            std::filesystem::path targetPath;
+            if(targetOpt.has_value() && mainOpt.has_value()){
+                mainPath = std::filesystem::weakly_canonical(PROJECTS_PATH / std::to_string(idProject) / mainOpt.value());
+                targetPath = std::filesystem::weakly_canonical(PROJECTS_PATH / std::to_string(idProject) / targetOpt.value());
+            }else if(!targetOpt.has_value()){
+                ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("File ID not found in the project."));
+                LOG_ERROR << "[WORKSPACE] File ID not found in project for project ID: " << idProject << ", fileId: " << fileId;
+                return;
+            }else if(!mainOpt.has_value()){
+                LOG_WARN << "[WORKSPACE] Main file not found in project for project ID: " << idProject;
+            }
+
+
+            if(fileId == room->getMainFileId() || FilepathHelper::isParentOf(targetPath, mainPath)){
+                ResponseHelper::sendJson(callback, drogon::k400BadRequest, JsonHelper::buildErrorMessage("Cannot delete the main file of the project."));
+                LOG_ERROR << "[WORKSPACE] Can't delete main file for project ID: " << idProject << ", file ID: " << fileId;
+                return;
+            }
 
             try{
                 room->deleteFileOrDirectory(fileId);
@@ -262,8 +273,36 @@ void ProjectWorkspaceController::renameProjectFileOrDirectory(const drogon::Http
                 return;
             }
 
-            try{
+            try{std::optional<std::string> tmpOpt = room->getFilenameFromId(room->getMainFileId());
+                if(!tmpOpt.has_value()){
+                    LOG_WARN << "[WORKSPACE] Main file not found in project for project ID: " << idProject;
+                }
+                std::string oldMain = tmpOpt.value_or("");
+
                 room->moveFileOrDirectory(fileId, newFilename, true);
+
+                tmpOpt = room->getFilenameFromId(room->getMainFileId());
+                if(!tmpOpt.has_value()){
+                    LOG_WARN << "[WORKSPACE] Main file not found in project after moving for project ID: " << idProject;
+                }
+                std::string newMain = tmpOpt.value_or("");
+                if(newMain != oldMain){ //|| room->getMainFileId() == fileId){
+                    MainFileHandler::setMainFile(idProject, room->getMainFileId(),
+                        [idProject, callback](const std::string& filename){
+                            LOG_INFO << "[PROJECT] Main file for project "<< idProject << " changed successfully to: " << filename;
+                            return;
+                        },
+                        [idProject, callback](MainFileHandler::DenyReason reason, const std::string& msg ){
+                            if(reason == MainFileHandler::DenyReason::NotFound){
+                                LOG_ERROR << "[PROJECT] Change main file failed for project ID: " << idProject << " : project not found.";
+                            }else if(reason == MainFileHandler::DenyReason::DbError){
+                                LOG_ERROR << "[PROJECT] Database error during change main file for project ID: " << idProject;
+                            }else{
+                                LOG_ERROR << "[PROJECT] Unknown error during change main file for project ID: " << idProject;
+                            }
+                            return;
+                        });
+                }
                 room->broadcastTreechangeNotification();
             }catch(const std::exception& e){
                 Json::Value jsonRoot = JsonHelper::buildErrorMessage(e.what());
@@ -303,8 +342,39 @@ void ProjectWorkspaceController::moveProjectFileOrDirectory(const drogon::HttpRe
             }
 
             try{
+                std::optional<std::string> tmpOpt = room->getFilenameFromId(room->getMainFileId());
+                if(!tmpOpt.has_value()){
+                    LOG_WARN << "[WORKSPACE] Main file not found in project for project ID: " << idProject;
+                }
+                std::string oldMain = tmpOpt.value_or("");
+
                 room->moveFileOrDirectory(fileId, newPath, false);
+
+                tmpOpt = room->getFilenameFromId(room->getMainFileId());
+                if(!tmpOpt.has_value()){
+                    LOG_WARN << "[WORKSPACE] Main file not found in project after moving for project ID: " << idProject;
+                }
+                std::string newMain = tmpOpt.value_or("");
+
+                if(oldMain != newMain){ //|| room->getMainFileId() == fileId){
+                    MainFileHandler::setMainFile(idProject, room->getMainFileId(),
+                        [idProject, callback](const std::string& filename){
+                            LOG_INFO << "[PROJECT] Main file for project "<< idProject << " changed successfully to: " << filename;
+                            return;
+                        },
+                        [idProject, callback](MainFileHandler::DenyReason reason, const std::string& msg ){
+                            if(reason == MainFileHandler::DenyReason::NotFound){
+                                LOG_ERROR << "[PROJECT] Change main file failed for project ID: " << idProject << " : project not found.";
+                            }else if(reason == MainFileHandler::DenyReason::DbError){
+                                LOG_ERROR << "[PROJECT] Database error during change main file for project ID: " << idProject;
+                            }else{
+                                LOG_ERROR << "[PROJECT] Unknown error during change main file for project ID: " << idProject;
+                            }
+                            return;
+                        });
+                }
                 room->broadcastTreechangeNotification();
+
             }catch(const std::exception& e){
                 Json::Value jsonRoot = JsonHelper::buildErrorMessage(e.what());
                 ResponseHelper::sendJson(callback, drogon::k500InternalServerError, jsonRoot);
@@ -334,3 +404,66 @@ bool ProjectWorkspaceController::checkPreconditon(const std::shared_ptr<ProjectR
     return true;
 }
 
+void ProjectWorkspaceController::changeMainFile(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+
+    HttpReqReader reader(req);
+    int newMainFileId = reader.getInt("newMainFileId", HttpReqReader::Source::Body);
+    LOG_INFO << "[PROJECT] Change main file request for project ID: " << idProject << " to new main file: " << newMainFileId;
+    if(reader.rejectIfInvalid(callback)) {
+        LOG_ERROR << "[PROJECT] Invalid request parameters.";
+        return;
+    }
+
+    // $1 = idProject, $2 = userId
+    std::string verifyOwnership = "SELECT p.id FROM projects p WHERE p.id = $1 AND p.id_owner = $2;";
+
+    auto dbClient = drogon::app().getDbClient();
+
+    dbClient->execSqlAsync(
+        verifyOwnership,
+        [callback, idProject, newMainFileId](const drogon::orm::Result &result)
+        {
+            if (result.size() == 0)
+            {
+                ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("Change main file failed : project not found or user is not the owner."));
+                LOG_ERROR << "[PROJECT] Change main file failed for project ID: " << idProject << " : project not found or user is not the owner.";
+                return;
+            }
+
+            // Update the main file in the database
+            MainFileHandler::setMainFile(idProject, newMainFileId,
+                [idProject, callback](const std::string& filename){
+                    LOG_INFO << "[PROJECT] Main file for project "<< idProject << " changed successfully to: " << filename;
+                    ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildChangeMainFileMessage(idProject, filename));
+                    return;
+                },
+                [idProject, callback](MainFileHandler::DenyReason reason, const std::string& msg ){
+                    if(reason == MainFileHandler::DenyReason::NotFound){
+                        ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("Change main file failed : project not found."));
+                        LOG_ERROR << "[PROJECT] Change main file failed for project ID: " << idProject << " : project not found.";
+                    }else if(reason == MainFileHandler::DenyReason::DbError){
+                        ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Database error during change main file."));
+                        LOG_ERROR << "[PROJECT] Database error during change main file for project ID: " << idProject;
+                    }else{
+                        ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Unknown error during change main file."));
+                        LOG_ERROR << "[PROJECT] Unknown error during change main file for project ID: " << idProject;
+                    }
+                    return;
+                });
+            return;
+        },
+        [callback](const drogon::orm::DrogonDbException &e)
+        {
+            LOG_ERROR << "[PROJECT] DB Exception during change main file: " << e.base().what();
+            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Database error during change main file."));
+            return;
+        },
+        idProject, userId
+    );
+
+}

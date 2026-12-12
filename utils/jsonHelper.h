@@ -1,3 +1,4 @@
+#pragma once
 #include <string>
 #include <json/json.h>
 
@@ -25,6 +26,8 @@ public:
     static Json::Value buildUserInfo(const int& idUser, const std::string& username, bool canWrite);
     static Json::Value buildUserSumListMessage(const std::vector<Json::Value>& users);
     static Json::Value buildUserSumInfo(const int& idUser, const std::string& username);
+
+    static Json::Value buildChangeMainFileMessage(int idProject, const std::string& filename);
 
     inline static const std::string ACTION_KEY = "action";
 
@@ -65,6 +68,8 @@ public:
     inline static const std::string USERNAME_KEY = "username";
     inline static const std::string USER_ID_KEY = "id";
     inline static const std::string USER_WRITEABLE_KEY = "canWrite";
+
+    inline static const std::string CHANGE_MAIN_FILE_ACTION = "change_main_file";
 
 private:
     static void addAction(Json::Value & json, const std::string & action);

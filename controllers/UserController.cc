@@ -18,7 +18,7 @@ void UserController::getUsersFromPattern(const drogon::HttpRequestPtr &req, std:
         "LIMIT $2;";
 
     HttpReqReader reader(req);
-    std::string pattern = reader.getString("pattern", HttpReqReader::Source::Body);
+    std::string pattern = reader.getString("pattern", HttpReqReader::Source::Query);
     LOG_INFO << "[USERS] Fetching users on pattern: " << pattern;
     if(reader.rejectIfInvalid(callback)) {
         LOG_ERROR << "[USERS] Invalid request parameters.";

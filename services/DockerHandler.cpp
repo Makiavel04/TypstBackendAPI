@@ -7,6 +7,7 @@ DockerHandler::DockerHandler(const int& id, const std::filesystem::path& workDir
     : _containerId(id), _workDir(workDir), _outDir(outDir), _isStarted(false), _isWatching(false) {}
 
 DockerHandler::~DockerHandler() {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     if(_isWatching) {
         stopWatching();
     }
@@ -16,7 +17,8 @@ DockerHandler::~DockerHandler() {
 }
 
 void DockerHandler::startContainer() {
-    if(runDockerCommand(getStartCommand())){
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
+    if(!_isStarted && runDockerCommand(getStartCommand())){
         LOG_INFO << "[DOCKER] Starting container for room " << _containerId;
         _isStarted = true;
     }else{
@@ -26,7 +28,8 @@ void DockerHandler::startContainer() {
 
 
 void DockerHandler::stopContainer() {
-    if(runDockerCommand(getStopCommand())){
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
+    if(_isStarted && runDockerCommand(getStopCommand())){
         LOG_INFO << "[DOCKER] Stopping container for room " << _containerId;
         _isStarted = false;
         _isWatching = false;
@@ -36,7 +39,8 @@ void DockerHandler::stopContainer() {
 }
 
 void DockerHandler::startWatching(const std::filesystem::path& mainFile) {
-    if(runDockerCommand(getWatchCommand(mainFile))){
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
+    if(!_isWatching && runDockerCommand(getWatchCommand(mainFile))){
         LOG_INFO << "[DOCKER] Starting watching for room " << _containerId;
         _isWatching = true;
     }else{
@@ -45,6 +49,7 @@ void DockerHandler::startWatching(const std::filesystem::path& mainFile) {
 }
 
 void DockerHandler::restartWatching(const std::filesystem::path& mainFile) {
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
     if(_isWatching) {
         stopWatching();
     }
@@ -52,7 +57,8 @@ void DockerHandler::restartWatching(const std::filesystem::path& mainFile) {
 }
 
 void DockerHandler::stopWatching() {
-    if(runDockerCommand(getStopWatchCommand())){
+    std::lock_guard<std::recursive_mutex> lock(_mutex);
+    if(_isWatching && runDockerCommand(getStopWatchCommand())){
         LOG_INFO << "[DOCKER] Stopping watching for room " << _containerId;
         _isWatching = false;
     }else{

@@ -20,8 +20,8 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
     }
 
     // $1 = projectName, $2 = userId
-    const std::string insertIntoProject = "INSERT INTO projects (name, id_owner) "
-                                          "SELECT $1, id FROM users WHERE id = $2;";
+    const std::string insertIntoProject = "INSERT INTO projects (name, id_owner, main_file) "
+                                          "SELECT $1, id, \"main.typ\" FROM users WHERE id = $2;";
 
     // $1 = userId, $2 = projectId
     const std::string insertIntoAccess =
@@ -76,6 +76,11 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                             if (!fs::exists(projectPath))
                             {
                                 fs::create_directories(projectPath);
+                                std::ofstream mainFile(projectPath / "main.typ");
+                                if (!mainFile.is_open()) { 
+                                    throw std::runtime_error("Failed to create main.typ");
+                                }
+                                mainFile.close();
                                 LOG_INFO << "[PROJECT] Created project directory at: " << projectPath.string();
                             }
                             else{
@@ -87,6 +92,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                             LOG_ERROR << "[PROJECT] Filesystem error creating project directory: " << e.what();
                             ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Project creation failed : can't create project directory."));
                             trans->rollback();
+                            fs::remove_all(projectPath);
                             return;
                         }
                         
@@ -287,7 +293,7 @@ void ProjectController::getUsersForProject(const drogon::HttpRequestPtr &req, st
 
 }
 
-void ProjectController::getProjectOutput(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject){
+void ProjectController::exportOutput(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject){
     int userId = SessionHelper::getUserIdFromSession(req);
     if (userId == -1) {
         ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
@@ -313,3 +319,4 @@ void ProjectController::getProjectOutput(const drogon::HttpRequestPtr &req, std:
     });
 
 }       
+

@@ -7,7 +7,7 @@
 
 struct TextDiff{
     int userId;
-    std::string filename;
+    int fileId;
     std::string diff;
 };
 
@@ -27,7 +27,7 @@ class ProjectRoom {
         void revokeUserAccess(int userId);
 
         // Gestions des diffs
-        void addDiff(int userId, std::string filename, std::string diff);
+        void addDiff(int userId, int fileId, std::string diff);
         void applyDiffs();
         bool applyPatchToProject(std::string const & patch);
 
@@ -40,11 +40,16 @@ class ProjectRoom {
 
         void moveFileOrDirectory(int fileId, const std::string& newFilename, bool renaming);
 
-        void setMainFile(const std::filesystem::path& mainFile);
+        void setMainFile(int newId);
+        int getMainFileId() const;
+        bool isMainFile(int fileId) const;
 
         Json::Value getProjectTreeJson();
 
         std::optional<std::string> getFilenameFromId(int id) const;
+        int getIdFromFilename(const std::string& filename) const;
+
+        bool isEmpty() const;
         
     private: 
         Json::Value createProjectTreeJson(const std::filesystem::path & p);
@@ -53,12 +58,12 @@ class ProjectRoom {
         void updateFileFromMemory(int fileId, const std::string & newRelativePath);
 
         inline static const std::filesystem::path PROJECTS_PATH = "data/projects"; // Localisation des projets sur le serveur
-        inline static const std::filesystem::path EXPORT_PATH = "data/out"; // Localisation des exports sur le serveur
+        inline static const std::filesystem::path EXPORT_PATH = "data/exports"; // Localisation des exports sur le serveur
 
         int _roomId;
         trantor::TimerId _timerId;
         std::filesystem::path _path;
-        std::filesystem::path _mainFile;
+        int _idMainFile;
         mutable std::mutex _mutex_connections;
         std::unordered_set<drogon::WebSocketConnectionPtr> _usersConnection;
 

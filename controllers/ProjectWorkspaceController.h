@@ -19,16 +19,12 @@ class ProjectWorkspaceController : public drogon::HttpController<ProjectWorkspac
     // ADD_METHOD_TO(ProjectWorkspaceController::your_method_name, "/absolute/path/{1}/{2}/list", Get); // path is /absolute/path/{arg1}/{arg2}/list
     ADD_METHOD_TO(ProjectWorkspaceController::getProjectTree, ProjectWorkspaceController::HTTP_PREFIX+"/tree", Get, "AuthFilter");
     ADD_METHOD_TO(ProjectWorkspaceController::getProjectFile, ProjectWorkspaceController::HTTP_PREFIX+"/file", Get, "AuthFilter"); // Paramètres GET : filename
-    // ADD_METHOD_TO(, ProjectWorkspaceController::PREFIX+"/compile", Get); // Paramètres GET : type de rendu (HTML, PDF, etc.)
     ADD_METHOD_TO(ProjectWorkspaceController::createProjectFileOrDirectory, ProjectWorkspaceController::HTTP_PREFIX+"/create", Put, Options,"AuthFilter"); // Paramètre : filename, type (file/directory)
     ADD_METHOD_TO(ProjectWorkspaceController::deleteProjectFileOrDirectory, ProjectWorkspaceController::HTTP_PREFIX+"/delete", Delete, Options,"AuthFilter"); // Paramètre : fileId
     ADD_METHOD_TO(ProjectWorkspaceController::renameProjectFileOrDirectory, ProjectWorkspaceController::HTTP_PREFIX+"/rename", Post, Options,"AuthFilter"); // Paramètres : fileId, newFilename 
     ADD_METHOD_TO(ProjectWorkspaceController::moveProjectFileOrDirectory, ProjectWorkspaceController::HTTP_PREFIX+"/move", Post, Options,"AuthFilter"); // Paramètres : fileId, newPath 
-
+    ADD_METHOD_TO(ProjectWorkspaceController::changeMainFile, "/back/projects/{idProject}/mainfile", drogon::Post, "AuthFilter");
     METHOD_LIST_END
-    // your declaration of processing function maybe like this:
-    // void get(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback, int p1, std::string p2);
-    // void your_method_name(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback, double p1, int p2) const;
 
     void getProjectTree(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
 
@@ -38,6 +34,7 @@ class ProjectWorkspaceController : public drogon::HttpController<ProjectWorkspac
     void deleteProjectFileOrDirectory(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
     void renameProjectFileOrDirectory(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
     void moveProjectFileOrDirectory(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
+    void changeMainFile(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject);
 
     static bool checkPreconditon(const std::shared_ptr<ProjectRoom> room, int userId, int idProject, std::function<void (const drogon::HttpResponsePtr &)> callback);
 };

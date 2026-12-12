@@ -12,7 +12,7 @@ struct UserContext{
     bool canWrite;
 
     int room;
-    std::string workingFile;
+    int workingFile;
 };
 
 class SocketRoomController : public drogon::WebSocketController<SocketRoomController>
@@ -26,7 +26,7 @@ class SocketRoomController : public drogon::WebSocketController<SocketRoomContro
     void handleConnectionClosed(const WebSocketConnectionPtr&) override;
     
     WS_PATH_LIST_BEGIN
-    WS_PATH_ADD("back/projects/rooms", Get, "AuthFilter");
+    WS_PATH_ADD("/back/projects/rooms", Get, "AuthFilter");
     // list path definitions here;
     // WS_PATH_ADD("/path", "filter1", "filter2", ...);
     WS_PATH_LIST_END
@@ -36,7 +36,7 @@ class SocketRoomController : public drogon::WebSocketController<SocketRoomContro
 
     // Processing json requests 
     void receiveDiffFromUser(std::shared_ptr<UserContext> const & context, std::string const & message);
-    void switchUserFile(std::shared_ptr<UserContext> & context, std::string const & newFile, const WebSocketConnectionPtr& wsConnPtr);
+    void switchUserFile(std::shared_ptr<UserContext> & context, int const & newFileId, const WebSocketConnectionPtr& wsConnPtr);
     
     
     std::shared_ptr<RoomManager> _roomManager = RoomManagerFactory::getInstance();

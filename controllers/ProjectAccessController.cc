@@ -100,7 +100,7 @@ void ProjectAccessController::revokeAccess(const drogon::HttpRequestPtr &req, st
 
 
     HttpReqReader reader(req);
-    int targetId = reader.getInt("targetId", HttpReqReader::Source::Body); // ID? 
+    int targetId = reader.getInt("targetId", HttpReqReader::Source::Query); // ID? 
     LOG_INFO << "[ACCESS] Revoke access for user: " << targetId << " on project ID: " << idProject;
     if(reader.rejectIfInvalid(callback)) {
         LOG_ERROR << "[ACCESS] Invalid request parameters.";

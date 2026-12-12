@@ -30,6 +30,12 @@ int main() {
             next();
         }
     );
+
+    drogon::app().registerBeginningAdvice([]() {
+    drogon::app().getDbClient()->execSqlAsync("PRAGMA foreign_keys = ON;",
+        [](const drogon::orm::Result&) {},
+        [](const drogon::orm::DrogonDbException& e) { LOG_ERROR << e.base().what(); });
+    });
     
     std::cout << "Running server..." << std::endl;
     drogon::app().run();

@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS "projects" (
 	"id"	INTEGER,
 	"name"	VARCHAR(100) NOT NULL,
 	"id_owner"	INTEGER,
+	"main_file" VARCHAR(255) NOT NULL,
 	PRIMARY KEY("id" AUTOINCREMENT),
 	UNIQUE("name","id_owner"),
 	CONSTRAINT "fk_owner" FOREIGN KEY("id_owner") REFERENCES "users"("id") ON DELETE SET NULL

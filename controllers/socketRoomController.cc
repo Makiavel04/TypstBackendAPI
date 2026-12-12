@@ -26,7 +26,7 @@ void SocketRoomController::handleNewMessage(const WebSocketConnectionPtr& wsConn
             this->receiveDiffFromUser(context, diff);
 
         } else if(action == JsonHelper::SWITCH_FILE_ACTION){
-            std::string newFile = json.get(JsonHelper::SWITCH_FILENAME_KEY, "").asString();
+            int newFile = json.get(JsonHelper::SWITCH_FILENAME_KEY, "-1").asInt();
             LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " is switching to file: " << newFile;
             switchUserFile(context, newFile, wsConnPtr);
 
@@ -41,15 +41,17 @@ void SocketRoomController::handleNewMessage(const WebSocketConnectionPtr& wsConn
 void SocketRoomController::handleNewConnection(const HttpRequestPtr &req, const WebSocketConnectionPtr& wsConnPtr)
 {
     int roomId = std::atoi(req->getParameter("room").c_str());
-    std::string name = req->getParameter("name");
+    //std::string name = req->getParameter("name");
     //std::string workingFile = req->getParameter("filename");
     
 
     auto context = std::make_shared<UserContext>();
     context->id = req->session()->get<int>("userId"); // filtre avant pour vérifier que user est co . Cela refuse le handshake si user pas co
-    context->name = name;
+    context->name = "name";
     context->room = roomId;
-    context->workingFile = "";
+    context->workingFile = -1;
+
+    LOG_INFO << "[SOCKET] New connection request for room ID: " << roomId << " from user ID: " << context->id;
 
     wsConnPtr->setContext(context);
 
@@ -77,6 +79,10 @@ void SocketRoomController::handleConnectionClosed(const WebSocketConnectionPtr& 
         auto r = _roomManager->getRoom(context->room);
         if(r!=nullptr){
             r->removeUser(wsConnPtr);
+            if(r->isEmpty()){
+                _roomManager->deleteRoom(context->room);
+                LOG_INFO << "[SOCKET] Room ID: " << context->room << " is empty and has been deleted.";
+            }
         }
     }
 }
@@ -89,9 +95,7 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
             _roomManager->addRoom(roomId);
             r = _roomManager->getRoom(roomId);
 
-            if(!r->fileExists(context->workingFile)){ // A voir => ne pas bloquer ou creer un fichier vide si pas de fichier dans le dossier. Plutot
-                throw std::invalid_argument("Le fichier \""+context->workingFile+"\" n'existe pas dans le projet.");
-            }
+            context->workingFile = r->getMainFileId();
         } 
         catch (const std::exception& e) {
             LOG_ERROR << "Problème lors de la connexion : " << e.what();
@@ -111,7 +115,7 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
 
 void SocketRoomController::receiveDiffFromUser(std::shared_ptr<UserContext> const & context, std::string const & message){
         if (!context) return;
-        else if(context->workingFile.empty()){
+        else if(context->workingFile=-1){
             LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " has no working file set. Cannot process diff.";
             return;
         }else if(context->canWrite == false){
@@ -127,12 +131,14 @@ void SocketRoomController::receiveDiffFromUser(std::shared_ptr<UserContext> cons
         }
 }
 
-void SocketRoomController::switchUserFile(std::shared_ptr<UserContext> & context, std::string const & newFile, const WebSocketConnectionPtr& wsConnPtr){
-    if(!newFile.empty() and _roomManager->getRoom(context->room)->fileExists(newFile)){
+void SocketRoomController::switchUserFile(std::shared_ptr<UserContext> & context, int const & newFileId, const WebSocketConnectionPtr& wsConnPtr){
+    std::string newFile = _roomManager->getRoom(context->room)->getFilenameFromId(newFileId).value_or("");
+
+    if(newFileId!=-1 and !newFile.empty() and _roomManager->getRoom(context->room)->fileExists(newFile)){
         LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " switched to file: " << newFile;
-        context->workingFile = newFile;
+        context->workingFile = newFileId;
     }else{
-        // wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Le fichier \""+newFile+"\" n'existe pas dans le projet.")));
+        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Le fichier \""+newFile+"\" n'existe pas dans le projet.")));
         LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " attempted to switch to non-existent file: " << newFile;
     }
 }
