@@ -21,10 +21,19 @@ void MainFileHandler::setMainFile(int projectId, int newMainFileId, std::functio
         onError(DenyReason::NotFound, "File ID not found in the project.");
         return;  
     }
-
-    
-
     std::string mainFile = mainFileOpt.value();
+
+    std::filesystem::path mainPath(PROJECTS_PATH / mainFile);
+    if(std::filesystem::is_directory(mainPath)){
+        LOG_ERROR << "[MAINFILE] Cannot set main file to a directory for project ID: " << projectId << ", file ID: " << newMainFileId;
+        onError(DenyReason::BadRequest, "Cannot set main file to a directory.");
+        return;  
+    }else if(mainPath.extension() != ".typ"){
+        LOG_ERROR << "[MAINFILE] Cannot set main file to a non-.typ file for project ID: " << projectId << ", file ID: " << newMainFileId;
+        onError(DenyReason::BadRequest, "Cannot set main file to a non-.typ file.");
+        return;  
+    }
+
 
     auto dbClient = drogon::app().getDbClient();
     dbClient->newTransactionAsync(
@@ -39,6 +48,7 @@ void MainFileHandler::setMainFile(int projectId, int newMainFileId, std::functio
                 } else {
                     try{
                         room->setMainFile(newMainFileId);
+                        room->broadcastTreechangeNotification();
                     } catch (const std::exception& e) {
                         LOG_ERROR << "[MAINFILE] Exception while setting main file in ProjectRoom for project ID: " << projectId << ". Error: " << e.what();
                         trans->rollback();

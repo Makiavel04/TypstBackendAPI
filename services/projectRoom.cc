@@ -550,3 +550,25 @@ bool ProjectRoom::isEmpty() const {
     std::lock_guard<std::mutex> lock(_mutex_connections);
     return _usersConnection.empty();
 }
+
+void ProjectRoom::importFile(const drogon::HttpFile& file){
+    std::filesystem::path targetPath = _path / file.getFileName();
+    if(!FilepathHelper::verifyPathTraversal(_path, targetPath)) throw std::invalid_argument("Path traversal detected during file import. Import aborted.");
+
+    // std::ofstream outFile(targetPath, std::ios::binary);
+    // if (!outFile) {
+    //     throw std::runtime_error("Impossible de créer le fichier cible pour l'importation : " + targetPath.string());
+    // }
+
+    // outFile.write(file.fileData(), file.fileLength());
+    // outFile.close();
+
+    if(file.saveAs(std::filesystem::weakly_canonical(targetPath).string())!=0){
+        throw std::runtime_error("Error while importing file : " + targetPath.string());
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(_mutex_tree);
+        _actualTree = createProjectTreeJson(_path); // Mettre à jour l'arborescence du projet après l'importation
+    }
+}

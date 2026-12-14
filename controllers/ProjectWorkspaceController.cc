@@ -467,3 +467,48 @@ void ProjectWorkspaceController::changeMainFile(const drogon::HttpRequestPtr &re
     );
 
 }
+
+void ProjectWorkspaceController::importFile(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+
+    LOG_INFO << "[WORKSPACE] Importing file into project ID: " << idProject << " for user ID: " << userId;
+
+    
+    ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, true, callback,
+        [callback, idProject, userId, req](){
+            std::shared_ptr<ProjectRoom> room = RoomManagerFactory::getInstance()->getRoom(idProject);
+            if(checkPreconditon(room, userId, idProject, callback) == false){
+                return;
+            }
+
+            drogon::MultiPartParser parser;
+            if (parser.parse(req) != 0 || parser.getFiles().empty()) {
+                ResponseHelper::sendJson(callback, k400BadRequest, JsonHelper::buildErrorMessage("Missing file."));
+                LOG_ERROR << "[WORKSPACE] Missing file in import request for project ID: " << idProject;
+                return;
+            }
+            const auto& file = parser.getFiles()[0];
+            try{
+                room->importFile(file);
+                room->broadcastTreechangeNotification();
+            }catch(const std::invalid_argument& e){
+                ResponseHelper::sendJson(callback, drogon::k400BadRequest, JsonHelper::buildErrorMessage(e.what()));
+                LOG_ERROR << "[WORKSPACE] Invalid argument error during file import for project ID: " << idProject << ", error: " << e.what();
+                return;
+            }catch(const std::exception& e){    
+                ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage(e.what()));
+                LOG_ERROR << "[WORKSPACE] Error during file import for project ID: " << idProject << ", error: " << e.what();
+                return;
+            }
+
+            LOG_INFO << "[WORKSPACE] Successfully imported file into project ID: " << idProject;
+            ResponseHelper::sendEmpty(callback, drogon::k200OK);
+            return;
+
+        });
+        
+}

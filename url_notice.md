@@ -148,7 +148,8 @@ Toutes les routes de ce contrôleur nécessitent une session authentifiée.
       "id": 42,
       "project_name": "Mon projet",
       "canWrite": true,
-      "owner": 7
+      "owner_id": 7,
+      "owner_name": "alice"
     }
   ]
 }
@@ -236,9 +237,10 @@ Le préfixe des routes de fichiers est `/back/projects/{id}/workspace` (`id` est
   "content": {
     "name": "42",
     "id": 1,
+    "isMain": false,
     "type": "directory",
     "children": [
-      {"name": "main.typ", "id": 2, "type": "file"}
+      {"name": "main.typ", "id": 2, "isMain": true, "type": "file"}
     ]
   }
 }

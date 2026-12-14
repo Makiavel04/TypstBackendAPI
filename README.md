@@ -6,12 +6,12 @@ Gestion des fichiers ouverts au départ.
 
 
 Correctifs :
-- Import de fichier / png
+- Import de fichier / png => si import fichier du meme nom ? Ecrase ou refuse ?
 
 - pour recuperer pdf / html compilé => utiliser ws pour demander si timestamp de derniere demande ou version est < a nouvelle version du serveur
 
 - Plutot qu'un seul patch general, applique un par diff ? => permet de localiser
 
-- ProjectTree => affiche le main selon l'id qu'il a en stock    
+- Changer le mainfile ? Owner ou droit ecriture ?
 
 - 

@@ -1,6 +1,8 @@
 #pragma once
 
-#include <drogon/WebSocketController.h>
+#include <drogon/WebSocketConnection.h>
+#include <drogon/MultiPart.h>
+#include <unordered_set>
 #include <mutex>
 #include <queue>
 #include <services/DockerHandler.h>
@@ -39,6 +41,8 @@ class ProjectRoom {
         void deleteFileOrDirectory(int fileId);
 
         void moveFileOrDirectory(int fileId, const std::string& newFilename, bool renaming);
+
+        void importFile(const drogon::HttpFile& file);
 
         void setMainFile(int newId);
         int getMainFileId() const;
