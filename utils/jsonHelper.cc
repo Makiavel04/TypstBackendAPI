@@ -109,12 +109,13 @@ Json::Value JsonHelper::buildProjectListMessage(const std::vector<Json::Value>& 
 
     return json;
 }
-Json::Value JsonHelper::buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite, int idOwner){
+Json::Value JsonHelper::buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite, int idOwner, const std::string& ownerName){
     Json::Value json;
     json[JsonHelper::PROJECT_ID_KEY] = idProject;
     json[JsonHelper::PROJECT_NAME_KEY] = projectName;
     json[JsonHelper::PROJECT_WRITEABLE_KEY] = canWrite;
-    json[JsonHelper::PROJECT_OWNER_KEY] = idOwner;
+    json[JsonHelper::PROJECT_OWNER_ID_KEY] = idOwner;
+    json[JsonHelper::PROJECT_OWNER_USERNAME_KEY] = ownerName;
     return json;
 }
 

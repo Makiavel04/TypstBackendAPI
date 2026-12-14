@@ -209,7 +209,7 @@ void ProjectController::getProjectsForUser(
     }
 
     // 
-    const std::string getListProjects = "SELECT DISTINCT p.id, p.name, a.canWrite, p.id_owner "
+    const std::string getListProjects = "SELECT DISTINCT p.id, p.name, a.canWrite, p.id_owner, u.username AS owner_name "
         "FROM projects p "
         "JOIN access a ON p.id = a.id_project "
         "JOIN users u ON a.id_user = u.id "
@@ -230,7 +230,8 @@ void ProjectController::getProjectsForUser(
                     row["id"].as<int>(),
                     row["name"].as<std::string>(),
                     row["canWrite"].as<bool>(),
-                    row["id_owner"].as<int>()
+                    row["id_owner"].as<int>(),
+                    row["owner_name"].as<std::string>()
                 );
                     // TODO : Ajouter id_owner
                 projectsList.push_back(projectObj);

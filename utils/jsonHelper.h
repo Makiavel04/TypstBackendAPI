@@ -20,8 +20,8 @@ public:
     static Json::Value buildCreateProjectMessage(const std::string& projectName, const int& idProject);
     static Json::Value buildDeleteProjectMessage(const int& idProject);
     static Json::Value buildProjectListMessage(const std::vector<Json::Value>& projects);
-    static Json::Value buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite, int idOwner);
-
+    static Json::Value buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite, int idOwner, const std::string& ownerName);
+    
     static Json::Value buildUsersListMessage(const std::vector<Json::Value>& users);
     static Json::Value buildUserInfo(const int& idUser, const std::string& username, bool canWrite);
     static Json::Value buildUserSumListMessage(const std::vector<Json::Value>& users);
@@ -57,7 +57,8 @@ public:
     inline static const std::string DELETE_PROJECT_ACTION = "delete_project";
     inline static const std::string PROJECT_NAME_KEY = "project_name";
     inline static const std::string PROJECT_ID_KEY = "id";
-    inline static const std::string PROJECT_OWNER_KEY = "owner";
+    inline static const std::string PROJECT_OWNER_ID_KEY = "owner_id";
+    inline static const std::string PROJECT_OWNER_USERNAME_KEY = "owner_name";
 
     inline static const std::string PROJECT_LIST_ACTION = "project_list";
     inline static const std::string PROJECTS_KEY = "projects";

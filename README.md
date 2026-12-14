@@ -13,3 +13,5 @@ Correctifs :
 - Plutot qu'un seul patch general, applique un par diff ? => permet de localiser
 
 - ProjectTree => affiche le main selon l'id qu'il a en stock    
+
+- 

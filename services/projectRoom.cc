@@ -52,6 +52,12 @@ ProjectRoom::ProjectRoom(int id)
         throw std::runtime_error("Main file not found in project.");
     }
 
+    // Patch le tree pour marquer le fichier principal sans tout reconstruire
+    {
+        std::lock_guard<std::mutex> lock(_mutex_tree);
+        patchMainInProjectTree(_actualTree);
+    }
+
 
     _timerId = drogon::app().getLoop()->runEvery(1, [this](){
         this->applyDiffs();
@@ -93,7 +99,11 @@ void ProjectRoom::setMainFile(int newId){
     if(FilepathHelper::verifyPathTraversal(_path, mainFile)){
         _idMainFile = newId;
         LOG_INFO << "[ROOM] Project room " << _roomId << ": Main file set to " << mainFile.string();
-
+        // Patch le tree pour marquer le fichier principal sans tout reconstruire
+        {
+            std::lock_guard<std::mutex> lock(_mutex_tree);
+            patchMainInProjectTree(_actualTree);
+        }
         _dockerHandler.restartWatching(mainFile);
     }else{
         LOG_ERROR << "[ROOM] Project room " << _roomId << ": Invalid main file path " << mainFile.string();
@@ -403,6 +413,18 @@ void ProjectRoom::moveFileOrDirectory(int fileId, const std::string& newFilename
     }
 }
 
+void ProjectRoom::patchMainInProjectTree(Json::Value& node){
+    if (node.isMember("id")) {
+        node["isMain"] = (node["id"].asInt() == _idMainFile);
+    }
+    if (node.isMember("children") && node["children"].isArray()) {
+        for (auto& child : node["children"]) {
+            patchMainInProjectTree(child);
+        }
+    }
+
+}
+
 Json::Value ProjectRoom::createProjectTreeJson(const std::filesystem::path & p){
     Json::Value node;
     node["name"] = p.filename().string();
@@ -415,7 +437,9 @@ Json::Value ProjectRoom::createProjectTreeJson(const std::filesystem::path & p){
         if(_fileToId.find(relativePath) == _fileToId.end()) { //Si pas d'id pour l'élément on le crée
             addFileToMemory(relativePath);
         }
-        node["id"] = _fileToId[relativePath];
+        int id = _fileToId[relativePath];
+        node["id"] = id;
+        node["isMain"] = (id == _idMainFile); 
     }
 
 

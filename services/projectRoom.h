@@ -53,6 +53,7 @@ class ProjectRoom {
         
     private: 
         Json::Value createProjectTreeJson(const std::filesystem::path & p);
+        void patchMainInProjectTree(Json::Value& node);
         void addFileToMemory(const std::string & relativePath);
         void removeFileFromMemory(int fileId);
         void updateFileFromMemory(int fileId, const std::string & newRelativePath);
