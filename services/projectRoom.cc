@@ -572,3 +572,26 @@ void ProjectRoom::importFile(const drogon::HttpFile& file){
         _actualTree = createProjectTreeJson(_path); // Mettre à jour l'arborescence du projet après l'importation
     }
 }
+
+int64_t ProjectRoom::getRenderTimestampMs(){
+
+    std::filesystem::path pdfPath(EXPORT_PATH / std::to_string(_roomId) / "project.pdf");
+    if (!std::filesystem::exists(pdfPath)) {
+        LOG_ERROR << "[ROOM] Project "<<_roomId <<": PDF file does not exist at path: " << pdfPath.string();
+        return -1;
+    }
+
+    std::error_code ec;
+    auto ftime = std::filesystem::last_write_time(pdfPath, ec); // basé sur une horloge diffèrente de celle 01011970 - 0:00:00
+    if (ec) {
+        LOG_ERROR << "[ROOM] Project "<<_roomId<<": Error getting last write time for PDF: " << ec.message();
+        return -1;
+    }
+
+    auto sctp = std::chrono::time_point_cast<std::chrono::milliseconds>(
+        (ftime - std::filesystem::file_time_type::clock::now()) // Délai depuis dernière modification du fichier
+        + std::chrono::system_clock::now() // Now + delai (<0)
+    );
+
+    return sctp.time_since_epoch().count();
+}

@@ -29,6 +29,8 @@ public:
 
     static Json::Value buildChangeMainFileMessage(int idProject, const std::string& filename);
 
+    static Json::Value buildNewRenderRespMessage(bool hasNewer, int64_t renderTimestampMs);
+
     inline static const std::string ACTION_KEY = "action";
 
     inline static const std::string ERROR_ACTION = "error";
@@ -71,6 +73,11 @@ public:
     inline static const std::string USER_WRITEABLE_KEY = "canWrite";
 
     inline static const std::string CHANGE_MAIN_FILE_ACTION = "change_main_file";
+
+    inline static const std::string NEW_RENDER_ASK_ACTION = "new_render_ask";
+    inline static const std::string NEW_RENDER_RESP_ACTION = "new_render_resp";
+    inline static const std::string HAS_NEWER_KEY = "has_newer";
+    inline static const std::string TIMESTAMP_KEY = "timestamp";
 
 private:
     static void addAction(Json::Value & json, const std::string & action);

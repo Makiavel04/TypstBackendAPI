@@ -48,6 +48,8 @@ class ProjectRoom {
         int getMainFileId() const;
         bool isMainFile(int fileId) const;
 
+        int64_t getRenderTimestampMs();
+
         Json::Value getProjectTreeJson();
 
         std::optional<std::string> getFilenameFromId(int id) const;

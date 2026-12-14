@@ -173,7 +173,13 @@ Json::Value JsonHelper::buildUserInfo(const int& idUser, const std::string& user
 }
 
 
-
+Json::Value JsonHelper::buildNewRenderRespMessage(bool hasNewer, int64_t renderTimestampMs){
+    Json::Value json;
+    addAction(json, JsonHelper::NEW_RENDER_RESP_ACTION);
+    json[JsonHelper::HAS_NEWER_KEY] = hasNewer;
+    json[JsonHelper::TIMESTAMP_KEY] = renderTimestampMs;
+    return json;
+}
 
 
 

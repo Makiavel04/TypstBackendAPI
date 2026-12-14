@@ -326,7 +326,7 @@ ws://localhost:8081/back/projects/rooms?room=42
 - **Authentification** : le handshake doit transmettre le cookie de session de la connexion HTTP.
 - **Paramètre query** : `room` (entier, requis en pratique) identifiant du projet. Le contrôleur ne lit actuellement que ce paramètre ; les anciens paramètres `name` et `filename` sont ignorés.
 - **Conditions** : session authentifiée et accès en lecture au projet.
-- **À la connexion** : le serveur crée ou rejoint la room et sélectionne automatiquement le fichier principal comme fichier de travail initial. Aucun message JSON de succès initial n’est envoyé.
+- **À la connexion** : le serveur crée ou rejoint la room. Lorsqu’il crée une nouvelle room, le fichier principal devient le fichier de travail initial. Si la room existe déjà, le client doit sélectionner son fichier avec `switch_file`. Aucun message JSON de succès initial n’est envoyé.
 - **Refus** : le handshake/socket est fermé si l’accès au projet est refusé ou si la room ne peut pas être créée.
 
 ## Messages client → serveur
@@ -339,9 +339,7 @@ Les messages applicatifs doivent être des trames texte contenant un objet JSON.
 {"action":"diff","patch":"<texte du patch>"}
 ```
 
-`patch` est une chaîne contenant le patch de modification attendu par le backend. Le client doit avoir un fichier de travail sélectionné et le droit d’écriture.
-
-**Limitation actuelle du code :** le protocole de diff ne peut pas être confirmé comme fonctionnel dans l’état actuel des sources. `ProjectRoom::addDiff` n’a pas la même signature dans son header et son fichier d’implémentation (`fileId` entier contre `filename` chaîne), ce qui est susceptible d’empêcher la compilation. De plus, `receiveDiffFromUser` affecte `-1` à `workingFile` au lieu de le comparer ; même après correction de la signature, ce test ferait échouer le traitement des diffs. La forme ci-dessus décrit le format de message attendu, pas un flux vérifié de bout en bout.
+`patch` est une chaîne contenant le patch de modification attendu par le backend. Le client doit avoir un fichier de travail sélectionné et le droit d’écriture. Les diffs sont mis en file, appliqués périodiquement au projet, puis diffusés aux autres utilisateurs de la room qui travaillent sur le même fichier.
 
 ### Changer de fichier de travail
 
@@ -351,6 +349,15 @@ Les messages applicatifs doivent être des trames texte contenant un objet JSON.
 
 Bien que la propriété s’appelle `filename`, sa valeur attendue est un **entier `fileId`**, obtenu dans `content` de la réponse HTTP `/tree` — pas un nom de fichier. Un identifiant de fichier inexistant provoque un message `error`.
 
+### Demander si un rendu plus récent est disponible
+
+```json
+{"action":"new_render_ask","timestamp":1734200000000}
+```
+
+- `timestamp` (entier 64 bits, millisecondes depuis l’époque Unix) : timestamp du PDF dont le client dispose déjà. Utiliser `0` si aucun rendu précédent n’est connu.
+- Le serveur compare cette valeur à la date de modification de `project.pdf`.
+
 ## Messages serveur → client
 
 ### Diff reçu d’un autre utilisateur
@@ -359,7 +366,17 @@ Bien que la propriété s’appelle `filename`, sa valeur attendue est un **enti
 {"action":"diff","patch":"<texte du patch>"}
 ```
 
-Le serveur diffuse normalement les diffs aux autres connexions de la room qui travaillent sur le même fichier ; il ne renvoie pas le diff à son auteur. Voir la limitation sur le traitement des diffs ci-dessus.
+Le serveur diffuse normalement les diffs aux autres connexions de la room qui travaillent sur le même fichier ; il ne renvoie pas le diff à son auteur.
+
+### Résultat de la vérification du rendu
+
+```json
+{"action":"new_render_resp","has_newer":true,"timestamp":1734200001000}
+```
+
+- `has_newer` (booléen) indique si le PDF est plus récent que le timestamp envoyé.
+- `timestamp` (entier 64 bits, millisecondes depuis l’époque Unix) donne la date de modification du PDF. Il vaut `-1` si le PDF n’existe pas ou si sa date ne peut pas être lue ; dans ce cas, `has_newer` vaut `false`.
+- Si la room n’existe plus, le serveur répond avec `{"action":"error","message":"Room does not exist."}`.
 
 ### Arborescence modifiée
 

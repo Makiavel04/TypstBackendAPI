@@ -5,13 +5,9 @@ Gestion des fichiers ouverts au départ.
 - Fichier principal a compilé : main.typst, non renomable, non supprimable, ... ou alors une désignation (à mettre en base) ?
 
 
-Correctifs :
-- Import de fichier / png => si import fichier du meme nom ? Ecrase ou refuse ?
-
-- pour recuperer pdf / html compilé => utiliser ws pour demander si timestamp de derniere demande ou version est < a nouvelle version du serveur
-
-- Plutot qu'un seul patch general, applique un par diff ? => permet de localiser
-
+Q° prof :
+- Import de fichier / png => si import fichier du meme nom ? Ecrase ou refuse 
 - Changer le mainfile ? Owner ou droit ecriture ?
 
-- 
+A voir :
+- Plutot qu'un seul patch general, applique un par diff ? => permet de localiser

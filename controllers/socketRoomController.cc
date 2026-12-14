@@ -26,10 +26,14 @@ void SocketRoomController::handleNewMessage(const WebSocketConnectionPtr& wsConn
             this->receiveDiffFromUser(context, diff);
 
         } else if(action == JsonHelper::SWITCH_FILE_ACTION){
-            int newFile = json.get(JsonHelper::SWITCH_FILENAME_KEY, "-1").asInt();
+            int newFile = json.get(JsonHelper::SWITCH_FILENAME_KEY, -1).asInt();
             LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " is switching to file: " << newFile;
             switchUserFile(context, newFile, wsConnPtr);
 
+        } else if(action == JsonHelper::NEW_RENDER_ASK_ACTION){
+            // LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " requested new render check.";
+            int64_t oldTimestamp = json.get(JsonHelper::TIMESTAMP_KEY, 0).asInt64();
+            verifyNewRenderRequest(context, oldTimestamp, wsConnPtr);
         }else {
             LOG_ERROR << "[SOCKET] Action inconnue reçue : " << action;
         }
@@ -115,7 +119,7 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
 
 void SocketRoomController::receiveDiffFromUser(std::shared_ptr<UserContext> const & context, std::string const & message){
         if (!context) return;
-        else if(context->workingFile=-1){
+        else if(context->workingFile==-1){
             LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " has no working file set. Cannot process diff.";
             return;
         }else if(context->canWrite == false){
@@ -140,5 +144,27 @@ void SocketRoomController::switchUserFile(std::shared_ptr<UserContext> & context
     }else{
         wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Le fichier \""+newFile+"\" n'existe pas dans le projet.")));
         LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " attempted to switch to non-existent file: " << newFile;
+    }
+}
+
+void SocketRoomController::verifyNewRenderRequest(std::shared_ptr<UserContext> const & context, int64_t oldTimestamp, const WebSocketConnectionPtr& wsConnPtr){
+    if(!context){
+        LOG_ERROR << "[SOCKET] Received new render check request from a null context.";
+        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Invalid user context.")));
+        return;
+    }
+    auto room = _roomManager->getRoom(context->room);
+    if(room){
+        int64_t renderTs = room->getRenderTimestampMs();
+        if(renderTs == -1){
+            LOG_ERROR << "[SOCKET] Can't get render timestamp for project "<<context->room<<".";
+            wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildNewRenderRespMessage(false, -1)));
+            return;
+        }
+        bool hasNewer = renderTs > oldTimestamp;
+        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildNewRenderRespMessage(hasNewer, renderTs)));
+    }else{
+        LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " requested new render check but room does not exist.";
+        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Room does not exist.")));
     }
 }
