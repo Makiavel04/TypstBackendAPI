@@ -71,6 +71,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                             return;
                         }
                         fs::path projectPath(PROJECTS_PATH / std::to_string(idProject));
+                        fs::path exportPath(EXPORTS_PATH / std::to_string(idProject));
                         try
                         {
                             if (!fs::exists(projectPath))
@@ -85,6 +86,9 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                             }
                             else{
                                 throw std::runtime_error("Project directory already exists.");
+                            }
+                            if(!fs::exists(exportPath)){
+                                fs::create_directories(exportPath);
                             }
                         }
                         catch (const std::exception &e)
