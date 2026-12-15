@@ -6,6 +6,7 @@
 #include <mutex>
 #include <queue>
 #include <services/DockerHandler.h>
+#include <trantor/utils/Funcs.h>
 
 struct TextDiff{
     int userId;
