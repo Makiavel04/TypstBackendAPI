@@ -7,6 +7,7 @@
 #include <queue>
 #include <services/DockerHandler.h>
 #include <trantor/utils/Funcs.h>
+#include <trantor/net/EventLoop.h>
 
 struct TextDiff{
     int userId;
