@@ -93,13 +93,11 @@ void SocketRoomController::handleConnectionClosed(const WebSocketConnectionPtr& 
 
 void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnectionPtr& userConnection){
     std::shared_ptr<ProjectRoom> r = _roomManager->getRoom(roomId);
+    auto context = userConnection->getContext<UserContext>();
     if(r == nullptr){
-        auto context = userConnection->getContext<UserContext>();
         try {
             _roomManager->addRoom(roomId);
             r = _roomManager->getRoom(roomId);
-
-            context->workingFile = r->getMainFileId();
         } 
         catch (const std::exception& e) {
             LOG_ERROR << "Problème lors de la connexion : " << e.what();
@@ -110,6 +108,8 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
             return;
         }
     }
+
+    context->workingFile = r->getMainFileId();
     LOG_INFO << "[SOCKET] User ID: " << userConnection->getContext<UserContext>()->id << " connected to room ID: " << roomId;
     r->addUser(userConnection);
     //userConnection->send("Connecter au projet de la room "+roomId);

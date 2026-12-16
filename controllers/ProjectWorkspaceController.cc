@@ -328,18 +328,43 @@ void ProjectWorkspaceController::moveProjectFileOrDirectory(const drogon::HttpRe
 
     HttpReqReader reader(req);
     int fileId = reader.getInt("fileId", HttpReqReader::Source::Body);
-    std::string newPath = reader.getString("newPath", HttpReqReader::Source::Body);
-    LOG_INFO << "[WORKSPACE] Moving project file or directory for user ID: " << userId << ", project ID: " << idProject << ", file ID: " << fileId << ", new path: " << newPath;
+    int newDirId = reader.getInt("newDirId", HttpReqReader::Source::Body);
+    LOG_INFO << "[WORKSPACE] Moving project file or directory for user ID: " << userId << ", project ID: " << idProject << ", file ID: " << fileId << ", dir ID: " << newDirId;
     if (reader.rejectIfInvalid(callback)) {
         return;
     }
 
     ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, true, callback,
-        [callback, idProject, fileId, userId, newPath](){
+        [callback, idProject, fileId, userId, newDirId](){
             std::shared_ptr<ProjectRoom> room = RoomManagerFactory::getInstance()->getRoom(idProject);
             if(checkPreconditon(room, userId, idProject, callback) == false){
                 return;
             }
+
+
+            //Reconstruction du chemin depuis l'id du nouveau dossier.
+            std::optional<std::string> newDirPathOpt = room->getFilenameFromId(newDirId);
+            if(!newDirPathOpt.has_value()){
+                ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("New directory ID not found in the project."));
+                LOG_ERROR << "[WORKSPACE] New directory ID not found in project for project ID: " << idProject << ", newDirId: " << newDirId;
+                return;
+            }
+            std::filesystem::path newDirPath(newDirPathOpt.value());
+            if(!std::filesystem::is_directory(PROJECTS_PATH / std::to_string(idProject) / newDirPath)){
+                ResponseHelper::sendJson(callback, drogon::k400BadRequest, JsonHelper::buildErrorMessage("Selected element is not a directory."));
+                LOG_ERROR << "[WORKSPACE] Element ID: " << newDirId << " is not a directory for project ID: " << idProject;
+                return;
+            }
+
+            std::optional<std::string> targetOpt = room->getFilenameFromId(fileId);
+            if(!targetOpt.has_value()){
+                ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("File ID not found in the project."));
+                LOG_ERROR << "[WORKSPACE] File ID not found in project for project ID: " << idProject << ", fileId: " << fileId;
+                return;
+            }
+            std::filesystem::path targetPath(targetOpt.value());
+            
+            std::filesystem::path newPath( newDirPath / targetPath.filename());
 
             try{
                 std::optional<std::string> tmpOpt = room->getFilenameFromId(room->getMainFileId());
@@ -348,7 +373,7 @@ void ProjectWorkspaceController::moveProjectFileOrDirectory(const drogon::HttpRe
                 }
                 std::string oldMain = tmpOpt.value_or("");
 
-                room->moveFileOrDirectory(fileId, newPath, false);
+                room->moveFileOrDirectory(fileId, newPath.string(), false);
 
                 tmpOpt = room->getFilenameFromId(room->getMainFileId());
                 if(!tmpOpt.has_value()){
@@ -375,6 +400,11 @@ void ProjectWorkspaceController::moveProjectFileOrDirectory(const drogon::HttpRe
                 }
                 room->broadcastTreechangeNotification();
 
+            }catch(const std::invalid_argument& e){
+                Json::Value jsonRoot = JsonHelper::buildErrorMessage(e.what());
+                ResponseHelper::sendJson(callback, drogon::k400BadRequest, jsonRoot);
+                LOG_ERROR << "[WORKSPACE] Invalid argument error moving file or directory for project ID: " << idProject << ", error: " << e.what();
+                return;
             }catch(const std::exception& e){
                 Json::Value jsonRoot = JsonHelper::buildErrorMessage(e.what());
                 ResponseHelper::sendJson(callback, drogon::k500InternalServerError, jsonRoot);

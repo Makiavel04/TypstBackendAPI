@@ -25,7 +25,13 @@ void ResponseHelper::sendEmpty(std::function<void(const drogon::HttpResponsePtr 
 void ResponseHelper::sendFile(std::function<void(const drogon::HttpResponsePtr &)> callback, drogon::HttpStatusCode statusCode, const std::filesystem::path &filePath){
     std::string ext = filePath.extension().string();
 
-    drogon::ContentType contentType = drogon::CT_TEXT_PLAIN; // Default content type
+    drogon::ContentType contentType = drogon::CT_APPLICATION_OCTET_STREAM; // Default content type
+
+    std::vector<std::string> textExtensions = {
+        ".txt", ".md", ".cpp", ".h", ".hpp", ".c", 
+        ".py", ".java", ".js", ".html", ".css", ".json", ".xml"
+    };
+
     if(ext == ".png"){
         contentType = drogon::CT_IMAGE_PNG;
     }else if(ext == ".jpg" || ext == ".jpeg"){
@@ -34,6 +40,8 @@ void ResponseHelper::sendFile(std::function<void(const drogon::HttpResponsePtr &
         contentType = drogon::CT_IMAGE_SVG_XML;
     }else if(ext == ".pdf"){
         contentType = drogon::CT_APPLICATION_PDF;
+    }else if(std::find(textExtensions.begin(), textExtensions.end(), ext) != textExtensions.end()){
+        contentType = drogon::CT_TEXT_PLAIN;
     }
     
     auto resp = drogon::HttpResponse::newFileResponse(filePath, filePath.filename().string(), contentType);
