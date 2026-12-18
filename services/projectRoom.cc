@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include "utils/jsonHelper.h"
 #include "utils/filepathHelper.h"
+#include <regex>
 
 ProjectRoom::ProjectRoom(int id)
     :_roomId(id),_path(ProjectRoom::PROJECTS_PATH / std::to_string(id)),
@@ -59,7 +60,7 @@ ProjectRoom::ProjectRoom(int id)
     }
 
 
-    _timerId = drogon::app().getLoop()->runEvery(1, [this](){
+    _timerId = drogon::app().getLoop()->runEvery(0.250, [this](){
         this->applyDiffs();
     });
     LOG_INFO << "[ROOM] Project room " << id << " created successfully.";
@@ -228,7 +229,9 @@ bool ProjectRoom::applyPatchToProject(std::string const & patch){
     //  --no-backup-if-mismatch -r /dev/null
     int result = std::system(command.c_str());
 
+
     std::filesystem::remove(tempPatchPath);
+
     LOG_INFO << "[ROOM] Project "<<_roomId<<": Patch applied with result code: " << result;
     return (result == 0);
 }
@@ -594,4 +597,39 @@ int64_t ProjectRoom::getRenderTimestampMs(){
     );
 
     return sctp.time_since_epoch().count();
+}
+
+LogChunk ProjectRoom::readLogFrom(std::uint64_t cursor) const {
+    const auto path = EXPORT_PATH / std::to_string(_roomId) / "watch.log";
+
+    std::error_code ec;
+    const std::uint64_t size = std::filesystem::file_size(path, ec);
+    if(ec) return {"", 0, true}; // pas encore de log 
+
+    const bool reset = (cursor > size); // fichier recréé
+    if(reset) cursor = 0;
+
+    std::ifstream file(path, std::ios::binary);
+    if(!file) return {"", cursor, reset};
+
+    std::string chunk(size - cursor, '\0'); //Réserve la taille du chunk à lire
+    file.seekg(static_cast<std::streamoff>(cursor)); // Déplace la tête de lecture au curseur
+    file.read(chunk.data(), static_cast<std::streamsize>(chunk.size())); // Lis le chunk
+    chunk.resize(file.gcount());
+
+    const auto nl = chunk.rfind('\n'); // supprime tout après le dernier retour à la ligne pour ne pas envoyer de ligne incomplète
+    chunk.resize(nl == std::string::npos ? 0 : nl + 1); // si pas de \n alors on renvoie rien pour attendre la ligne complète
+
+    const std::uint64_t next = cursor + chunk.size(); // nouveau curseur, sans compter la ligne incomplète
+    static const std::regex ansi("\x1B(\\[[0-9;]*[A-Za-z]|c)");
+    return {chunk, next, reset};//std::regex_replace(chunk, ansi, ""), next, reset};
+
+}
+
+std::uint64_t ProjectRoom::getLogSize() const {
+    const auto path = EXPORT_PATH / std::to_string(_roomId) / "watch.log";
+    std::error_code ec;
+    const std::uint64_t size = std::filesystem::file_size(path, ec);
+    if(ec) return 0; // pas encore de log 
+    return size;
 }

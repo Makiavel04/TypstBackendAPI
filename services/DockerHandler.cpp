@@ -118,10 +118,14 @@ std::vector<std::string> DockerHandler::getWatchCommand(const std::filesystem::p
     */
    std::vector<std::string> args = {
         "docker", "exec", "-d", getContainerName(),
-        "typst", "watch",
-        "--root", "/work",
-        "/work/" + mainFile.string(),
-        "/out/project.pdf"
+        "sh", "-c",
+        //"typst", "watch",
+        "exec typst watch --root /work --diagnostic-format short \"$1\" /out/project.pdf > /out/watch.log 2>&1",
+        "sh",                          // devient $0
+        "/work/" + mainFile.string()   // devient $1
+        // "--root", "/work",
+        // "/work/" + mainFile.string(),
+        // "/out/project.pdf"
     };
 
     return args;

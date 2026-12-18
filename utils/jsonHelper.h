@@ -31,6 +31,9 @@ public:
 
     static Json::Value buildNewRenderRespMessage(bool hasNewer, int64_t renderTimestampMs);
 
+    static Json::Value buildNewLogWSMessage(bool hasNewer);
+    static Json::Value buildNewLogHttpMessage(const std::string & content, const std::uint64_t & actualCursor, bool reset);
+
     inline static const std::string ACTION_KEY = "action";
 
     inline static const std::string ERROR_ACTION = "error";
@@ -74,10 +77,14 @@ public:
 
     inline static const std::string CHANGE_MAIN_FILE_ACTION = "change_main_file";
 
-    inline static const std::string NEW_RENDER_ASK_ACTION = "new_render_ask";
-    inline static const std::string NEW_RENDER_RESP_ACTION = "new_render_resp";
+    inline static const std::string NEW_RENDER_ACTION = "new_render";
     inline static const std::string HAS_NEWER_KEY = "has_newer";
     inline static const std::string TIMESTAMP_KEY = "timestamp";
+
+    inline static const std::string NEW_LOG_ACTION = "new_log";
+    inline static const std::string CURSOR_KEY = "cursor";
+    inline static const std::string RESET_KEY = "reset";
+    inline static const std::string CONTENT_KEY = "content";
 
 private:
     static void addAction(Json::Value & json, const std::string & action);

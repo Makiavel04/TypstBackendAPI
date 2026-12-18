@@ -30,10 +30,14 @@ void SocketRoomController::handleNewMessage(const WebSocketConnectionPtr& wsConn
             LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " is switching to file: " << newFile;
             switchUserFile(context, newFile, wsConnPtr);
 
-        } else if(action == JsonHelper::NEW_RENDER_ASK_ACTION){
+        } else if(action == JsonHelper::NEW_RENDER_ACTION){
             // LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " requested new render check.";
             int64_t oldTimestamp = json.get(JsonHelper::TIMESTAMP_KEY, 0).asInt64();
             verifyNewRenderRequest(context, oldTimestamp, wsConnPtr);
+        }else if(action == JsonHelper::NEW_LOG_ACTION){
+            std::uint64_t cursor = json.get(JsonHelper::CURSOR_KEY, 0).asUInt64();
+            //LOG_INFO << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " requested new log from cursor: " << cursor;
+            verifyNewLogRequest(context, cursor, wsConnPtr);
         }else {
             LOG_ERROR << "[SOCKET] Action inconnue reçue : " << action;
         }
@@ -165,6 +169,23 @@ void SocketRoomController::verifyNewRenderRequest(std::shared_ptr<UserContext> c
         wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildNewRenderRespMessage(hasNewer, renderTs)));
     }else{
         LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " requested new render check but room does not exist.";
+        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Room does not exist.")));
+    }
+}
+
+void SocketRoomController::verifyNewLogRequest(std::shared_ptr<UserContext> const & context, std::uint64_t cursor, const WebSocketConnectionPtr& wsConnPtr){
+    if(!context){
+        LOG_ERROR << "[SOCKET] Received new log request from a null context.";
+        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Invalid user context.")));
+        return;
+    }
+    auto room = _roomManager->getRoom(context->room);
+    if(room){
+        std::uint64_t logSize = room->getLogSize();
+        bool hasNewer = logSize != cursor;
+        wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildNewLogWSMessage(hasNewer)));
+    }else{
+        LOG_ERROR << "[SOCKET] User ID: " << context->id << " in room ID: " << context->room << " requested new log but room does not exist.";
         wsConnPtr->send(JsonHelper::jsonToString(JsonHelper::buildErrorMessage("Room does not exist.")));
     }
 }

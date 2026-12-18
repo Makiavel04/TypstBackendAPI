@@ -175,14 +175,28 @@ Json::Value JsonHelper::buildUserInfo(const int& idUser, const std::string& user
 
 Json::Value JsonHelper::buildNewRenderRespMessage(bool hasNewer, int64_t renderTimestampMs){
     Json::Value json;
-    addAction(json, JsonHelper::NEW_RENDER_RESP_ACTION);
+    addAction(json, JsonHelper::NEW_RENDER_ACTION);
     json[JsonHelper::HAS_NEWER_KEY] = hasNewer;
     json[JsonHelper::TIMESTAMP_KEY] = renderTimestampMs;
     return json;
 }
 
 
+Json::Value JsonHelper::buildNewLogWSMessage(bool hasNewer){
+    Json::Value json;
+    addAction(json, JsonHelper::NEW_LOG_ACTION);
+    json[JsonHelper::HAS_NEWER_KEY] = hasNewer;
+    return json;
+}
 
+Json::Value JsonHelper::buildNewLogHttpMessage(const std::string & content, const std::uint64_t & actualCursor, bool reset){
+    Json::Value json;
+    addAction(json, JsonHelper::NEW_LOG_ACTION);
+    json[JsonHelper::CONTENT_KEY] = content;
+    json[JsonHelper::CURSOR_KEY] = actualCursor;
+    json[JsonHelper::RESET_KEY] = reset;
+    return json;
+}
 
 void JsonHelper::addAction(Json::Value & json, std::string const & action){
     json[JsonHelper::ACTION_KEY] = action;

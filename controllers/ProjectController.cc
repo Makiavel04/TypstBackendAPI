@@ -25,14 +25,19 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
 
     // $1 = userId, $2 = projectId
     const std::string insertIntoAccess =
-        "INSERT INTO access (id_user, id_project, canWrite) " 
-        "SELECT u.id, p.id, 1 "// Ajoute le projet, l'user et le droit d'écriture
-        "FROM users u "
-        "JOIN projects p ON p.id_owner = u.id " // Lien sur l'utilisateur propriétaire du projet
-        "WHERE u.id = $1 AND p.id = $2 "// Assure que l'utilisateur et le projet existent
-        "AND NOT EXISTS ( "
-        "    SELECT 1 FROM access a WHERE a.id_user = u.id AND a.id_project = p.id "
-        ");";
+        "INSERT INTO access (id_user, id_project, canWrite) "
+        "SELECT p.id_owner, p.id, 1 "
+        "FROM projects p "
+        "WHERE p.id = $2 AND p.id_owner = $1 "
+        "ON CONFLICT(id_user, id_project) DO NOTHING;";
+        // "INSERT INTO access (id_user, id_project, canWrite) " 
+        // "SELECT u.id, p.id, 1 "// Ajoute le projet, l'user et le droit d'écriture
+        // "FROM users u "
+        // "JOIN projects p ON p.id_owner = u.id " // Lien sur l'utilisateur propriétaire du projet
+        // "WHERE u.id = $1 AND p.id = $2 "// Assure que l'utilisateur et le projet existent
+        // "AND NOT EXISTS ( "
+        // "    SELECT 1 FROM access a WHERE a.id_user = u.id AND a.id_project = p.id "
+        // ");";
 
     HttpReqReader reader(req);
     std::string projectName = reader.getString("projectName", HttpReqReader::Source::Body);

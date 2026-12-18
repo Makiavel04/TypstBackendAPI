@@ -542,3 +542,30 @@ void ProjectWorkspaceController::importFile(const drogon::HttpRequestPtr& req, s
         });
         
 }
+
+void ProjectWorkspaceController::exportLog(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+
+    LOG_INFO << "[WORKSPACE] Exporting log for project ID: " << idProject << " for user ID: " << userId;
+
+    HttpReqReader reader(req);
+    std::uint64_t cursor = reader.getInt("cursor", HttpReqReader::Source::Query);
+    if(reader.rejectIfInvalid(callback)){
+        return;
+    }
+
+    ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, false, callback,
+        [callback, idProject, userId, cursor](){
+        std::shared_ptr<ProjectRoom> room = RoomManagerFactory::getInstance()->getRoom(idProject);
+        if(checkPreconditon(room, userId, idProject, callback) == false){
+            return;
+        }
+        const LogChunk log = room->readLogFrom(cursor);
+
+        ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildNewLogHttpMessage(log.content, log.cursor, log.reset));
+    });
+}

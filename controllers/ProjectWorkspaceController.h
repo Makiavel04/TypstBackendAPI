@@ -23,8 +23,9 @@ class ProjectWorkspaceController : public drogon::HttpController<ProjectWorkspac
     ADD_METHOD_TO(ProjectWorkspaceController::deleteProjectFileOrDirectory, ProjectWorkspaceController::HTTP_PREFIX+"/delete", Delete, Options,"AuthFilter"); // Paramètre : fileId
     ADD_METHOD_TO(ProjectWorkspaceController::renameProjectFileOrDirectory, ProjectWorkspaceController::HTTP_PREFIX+"/rename", Post, Options,"AuthFilter"); // Paramètres : fileId, newFilename 
     ADD_METHOD_TO(ProjectWorkspaceController::moveProjectFileOrDirectory, ProjectWorkspaceController::HTTP_PREFIX+"/move", Post, Options,"AuthFilter"); // Paramètres : fileId, newPath 
-    ADD_METHOD_TO(ProjectWorkspaceController::changeMainFile, "/back/projects/{idProject}/mainfile", drogon::Post, "AuthFilter");
+    ADD_METHOD_TO(ProjectWorkspaceController::changeMainFile, "/back/projects/{idProject}/workspace/mainfile", drogon::Post, "AuthFilter");
     ADD_METHOD_TO(ProjectWorkspaceController::importFile, ProjectWorkspaceController::HTTP_PREFIX+"/import", Post, Options,"AuthFilter"); // Paramètres : file
+    ADD_METHOD_TO(ProjectWorkspaceController::exportLog, "/back/projects/{idProject}/workspace/log", drogon::Get, "AuthFilter");
     METHOD_LIST_END
 
     void getProjectTree(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
@@ -37,6 +38,10 @@ class ProjectWorkspaceController : public drogon::HttpController<ProjectWorkspac
     void moveProjectFileOrDirectory(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
     void changeMainFile(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject);
     void importFile(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
+
+
+    void exportLog(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject);
+
 
     static bool checkPreconditon(const std::shared_ptr<ProjectRoom> room, int userId, int idProject, std::function<void (const drogon::HttpResponsePtr &)> callback);
 };

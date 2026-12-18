@@ -15,6 +15,14 @@ struct TextDiff{
     std::string diff;
 };
 
+
+struct LogChunk {
+    std::string content;
+    std::uint64_t cursor; // à renvoyer à la prochaine demande
+    bool reset;           // true : le front doit remplacer son contenu car remis à zéro
+};
+
+
 class ProjectRoom {
     public:
         ProjectRoom(int id);
@@ -59,6 +67,9 @@ class ProjectRoom {
 
         bool isEmpty() const;
         
+        LogChunk readLogFrom(std::uint64_t cursor) const;
+        std::uint64_t getLogSize() const;
+
     private: 
         Json::Value createProjectTreeJson(const std::filesystem::path & p);
         void patchMainInProjectTree(Json::Value& node);

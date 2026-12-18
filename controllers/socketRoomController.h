@@ -38,6 +38,7 @@ class SocketRoomController : public drogon::WebSocketController<SocketRoomContro
     void receiveDiffFromUser(std::shared_ptr<UserContext> const & context, std::string const & message);
     void switchUserFile(std::shared_ptr<UserContext> & context, int const & newFileId, const WebSocketConnectionPtr& wsConnPtr);
     void verifyNewRenderRequest(std::shared_ptr<UserContext> const & context, int64_t oldTimestamp, const WebSocketConnectionPtr& wsConnPtr);
+    void verifyNewLogRequest(std::shared_ptr<UserContext> const & context, std::uint64_t cursor, const WebSocketConnectionPtr& wsConnPtr);
     
     std::shared_ptr<RoomManager> _roomManager = RoomManagerFactory::getInstance();
 };
