@@ -8,6 +8,7 @@
 #include "utils/HttpReqReader.h"
 #include "services/roomManagerFactory.h"
 #include "services/projectAccessGuard.h"
+#include "utils/Constants.h"
 
 namespace fs = std::filesystem;
 
@@ -30,15 +31,7 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
         "FROM projects p "
         "WHERE p.id = $2 AND p.id_owner = $1 "
         "ON CONFLICT(id_user, id_project) DO NOTHING;";
-        // "INSERT INTO access (id_user, id_project, canWrite) " 
-        // "SELECT u.id, p.id, 1 "// Ajoute le projet, l'user et le droit d'écriture
-        // "FROM users u "
-        // "JOIN projects p ON p.id_owner = u.id " // Lien sur l'utilisateur propriétaire du projet
-        // "WHERE u.id = $1 AND p.id = $2 "// Assure que l'utilisateur et le projet existent
-        // "AND NOT EXISTS ( "
-        // "    SELECT 1 FROM access a WHERE a.id_user = u.id AND a.id_project = p.id "
-        // ");";
-
+        
     HttpReqReader reader(req);
     std::string projectName = reader.getString("projectName", HttpReqReader::Source::Body);
     LOG_INFO << "[PROJECT] Create project request for user ID: " << userId << " with project name: " << projectName;
@@ -75,8 +68,8 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                             trans->rollback();
                             return;
                         }
-                        fs::path projectPath(PROJECTS_PATH / std::to_string(idProject));
-                        fs::path exportPath(EXPORTS_PATH / std::to_string(idProject));
+                        fs::path projectPath(Constants::PROJECTS_PATH / std::to_string(idProject));
+                        fs::path exportPath(Constants::EXPORT_PATH / std::to_string(idProject));
                         try
                         {
                             if (!fs::exists(projectPath))
@@ -167,7 +160,7 @@ void ProjectController::deleteProject(const drogon::HttpRequestPtr &req, std::fu
 
                 try
                 {
-                    fs::path projectPath(PROJECTS_PATH / std::to_string(idProject));
+                    fs::path projectPath(Constants::PROJECTS_PATH / std::to_string(idProject));
                     if (fs::exists(projectPath) && fs::is_directory(projectPath))
                     {
                         fs::remove_all(projectPath);
@@ -314,7 +307,7 @@ void ProjectController::exportOutput(const drogon::HttpRequestPtr &req, std::fun
 
     ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, false, callback, [userId, idProject, callback](){
 
-        std::filesystem::path filepath = EXPORTS_PATH / std::to_string(idProject) / EXPORT_FILE;
+        std::filesystem::path filepath = Constants::EXPORT_PATH / std::to_string(idProject) / Constants::EXPORT_FILE;
         
         if (!std::filesystem::exists(filepath)) {
             LOG_ERROR << "[PROJECT] Export file not found for project ID: " << idProject;

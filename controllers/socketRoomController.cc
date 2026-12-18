@@ -116,7 +116,7 @@ void SocketRoomController::connectUserToRoom(int roomId, const WebSocketConnecti
     context->workingFile = r->getMainFileId();
     LOG_INFO << "[SOCKET] User ID: " << userConnection->getContext<UserContext>()->id << " connected to room ID: " << roomId;
     r->addUser(userConnection);
-    //userConnection->send("Connecter au projet de la room "+roomId);
+    userConnection->send(JsonHelper::jsonToString(JsonHelper::buildWsConnectedMessage()));
     
 }
 

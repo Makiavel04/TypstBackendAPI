@@ -198,6 +198,12 @@ Json::Value JsonHelper::buildNewLogHttpMessage(const std::string & content, cons
     return json;
 }
 
+Json::Value JsonHelper::buildWsConnectedMessage(){
+    Json::Value json;
+    addAction(json, JsonHelper::WS_CONNECTED_ACTION);
+    return json;
+}
+
 void JsonHelper::addAction(Json::Value & json, std::string const & action){
     json[JsonHelper::ACTION_KEY] = action;
     // return json;

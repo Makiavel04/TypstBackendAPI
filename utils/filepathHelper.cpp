@@ -1,4 +1,5 @@
 #include "utils/filepathHelper.h"
+#include <trantor/utils/Logger.h>
 
 bool FilepathHelper::verifyPathTraversal(std::filesystem::path const &rootPath, const std::filesystem::path &targetPath){
     try
@@ -22,7 +23,7 @@ bool FilepathHelper::verifyPathTraversal(std::filesystem::path const &rootPath, 
     }
     catch (const std::filesystem::filesystem_error &e)
     {
-        std::cerr << "Path validation failed due to filesystem error: " << e.what() << std::endl;
+        LOG_ERROR << "Path validation failed due to filesystem error: " << e.what();
         return false;
     }
 }

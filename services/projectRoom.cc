@@ -6,14 +6,15 @@
 #include "utils/jsonHelper.h"
 #include "utils/filepathHelper.h"
 #include <regex>
+#include "utils/Constants.h"
 
 ProjectRoom::ProjectRoom(int id)
-    :_roomId(id),_path(ProjectRoom::PROJECTS_PATH / std::to_string(id)),
+    :_roomId(id),_path(Constants::PROJECTS_PATH / std::to_string(id)),
     _idMainFile(-1),
     _diffs(),_mutex_diffs(),_timerId(),_mutex_idfile(),
     _idToFile(),_fileToId(),_lastIdFile(0)
     ,_mutex_tree(),_actualTree(),
-    _dockerHandler(id, _path, ProjectRoom::EXPORT_PATH / std::to_string(id)){
+    _dockerHandler(id, _path, Constants::EXPORT_PATH / std::to_string(id)){
     
     
     try{
@@ -217,7 +218,7 @@ void ProjectRoom::applyDiffs(){
 }
 
 bool ProjectRoom::applyPatchToProject(std::string const & patch){
-    std::filesystem::path tempPatchPath("data/tmp/"+ std::to_string(_roomId) +".patch");
+    std::filesystem::path tempPatchPath(Constants::TMP_PATH / std::to_string(_roomId) / ".patch");
     std::ofstream patchFile(tempPatchPath);
     if (!patchFile.is_open()) return false;
     patchFile << patch;
@@ -558,14 +559,6 @@ void ProjectRoom::importFile(const drogon::HttpFile& file){
     std::filesystem::path targetPath = _path / file.getFileName();
     if(!FilepathHelper::verifyPathTraversal(_path, targetPath)) throw std::invalid_argument("Path traversal detected during file import. Import aborted.");
 
-    // std::ofstream outFile(targetPath, std::ios::binary);
-    // if (!outFile) {
-    //     throw std::runtime_error("Impossible de créer le fichier cible pour l'importation : " + targetPath.string());
-    // }
-
-    // outFile.write(file.fileData(), file.fileLength());
-    // outFile.close();
-
     if(file.saveAs(std::filesystem::weakly_canonical(targetPath).string())!=0){
         throw std::runtime_error("Error while importing file : " + targetPath.string());
     }
@@ -578,7 +571,7 @@ void ProjectRoom::importFile(const drogon::HttpFile& file){
 
 int64_t ProjectRoom::getRenderTimestampMs(){
 
-    std::filesystem::path pdfPath(EXPORT_PATH / std::to_string(_roomId) / "project.pdf");
+    std::filesystem::path pdfPath(Constants::EXPORT_PATH / std::to_string(_roomId) / "project.pdf");
     if (!std::filesystem::exists(pdfPath)) {
         LOG_ERROR << "[ROOM] Project "<<_roomId <<": PDF file does not exist at path: " << pdfPath.string();
         return -1;
@@ -600,7 +593,7 @@ int64_t ProjectRoom::getRenderTimestampMs(){
 }
 
 LogChunk ProjectRoom::readLogFrom(std::uint64_t cursor) const {
-    const auto path = EXPORT_PATH / std::to_string(_roomId) / "watch.log";
+    const auto path = Constants::EXPORT_PATH / std::to_string(_roomId) / Constants::LOG_FILE;
 
     std::error_code ec;
     const std::uint64_t size = std::filesystem::file_size(path, ec);
@@ -627,7 +620,7 @@ LogChunk ProjectRoom::readLogFrom(std::uint64_t cursor) const {
 }
 
 std::uint64_t ProjectRoom::getLogSize() const {
-    const auto path = EXPORT_PATH / std::to_string(_roomId) / "watch.log";
+    const auto path = Constants::EXPORT_PATH / std::to_string(_roomId) / "watch.log";
     std::error_code ec;
     const std::uint64_t size = std::filesystem::file_size(path, ec);
     if(ec) return 0; // pas encore de log 

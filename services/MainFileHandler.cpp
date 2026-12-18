@@ -3,6 +3,7 @@
 #include "services/roomManagerFactory.h"
 #include "utils/ResponseHelper.h"
 #include "utils/jsonHelper.h"
+#include "utils/Constants.h"
 
 void MainFileHandler::setMainFile(int projectId, int newMainFileId, std::function<void(const std::string& filename)> onSuccess, std::function<void(const DenyReason&, const std::string& msg)> onError) {
     // $1 = mainFile, $2 = projectId
@@ -23,7 +24,7 @@ void MainFileHandler::setMainFile(int projectId, int newMainFileId, std::functio
     }
     std::string mainFile = mainFileOpt.value();
 
-    std::filesystem::path mainPath(PROJECTS_PATH / mainFile);
+    std::filesystem::path mainPath(Constants::PROJECTS_PATH / mainFile);
     if(std::filesystem::is_directory(mainPath)){
         LOG_ERROR << "[MAINFILE] Cannot set main file to a directory for project ID: " << projectId << ", file ID: " << newMainFileId;
         onError(DenyReason::BadRequest, "Cannot set main file to a directory.");

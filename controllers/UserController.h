@@ -4,6 +4,9 @@
 
 using namespace drogon;
 
+/**
+ * @brief Controller for handling user-related HTTP requests.
+ */
 class UserController : public drogon::HttpController<UserController>
 {
   public:
@@ -13,5 +16,13 @@ class UserController : public drogon::HttpController<UserController>
 
     METHOD_LIST_END
 
+    /**
+     * @brief Handles the HTTP GET request to search for users based on a pattern.
+     * 
+     * Route: GET /back/users/search (filter: `AuthFilter`).
+     *
+     * @par Query parameters:
+     * - pattern (string, required): pattern to search usernames.
+     */
     void getUsersFromPattern(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback);
 };
