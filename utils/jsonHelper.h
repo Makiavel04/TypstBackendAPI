@@ -21,7 +21,7 @@ public:
     static Json::Value buildCreateProjectMessage(const std::string &projectName, const int &idProject);
     static Json::Value buildDeleteProjectMessage(const int &idProject);
     static Json::Value buildProjectListMessage(const std::vector<Json::Value> &projects);
-    static Json::Value buildProjectInfo(const int &idProject, const std::string &projectName, bool canWrite, int idOwner, const std::string &ownerName);
+    static Json::Value buildProjectInfo(const int &idProject, const std::string &projectName, bool canWrite, int idOwner, const std::string &ownerName, const std::vector<int> &tagIds = {});
 
     static Json::Value buildCreateTagMessage(const std::string &tagName, const int &idTag, const int &idOwner);
     static Json::Value buildDeleteTagMessage(const int &idTag);

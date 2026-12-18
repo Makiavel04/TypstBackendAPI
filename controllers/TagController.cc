@@ -154,6 +154,51 @@ void TagController::getTagsFromPattern(const drogon::HttpRequestPtr &req, std::f
     );
 }
 
+void TagController::getUserTags(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback)
+{
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1)
+    {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+
+    // $1 = userId
+    const std::string getTags = "SELECT id, name "
+                                "FROM tag "
+                                "WHERE id_owner = $1 "
+                                "ORDER BY name COLLATE NOCASE ASC;";
+
+    LOG_INFO << "[TAG] Fetching all tags of user ID: " << userId;
+
+    auto dbClient = drogon::app().getDbClient();
+
+    dbClient->execSqlAsync(
+        getTags,
+        [callback, userId](const drogon::orm::Result &result)
+        {
+            std::vector<Json::Value> tagsList;
+
+            for (auto const &row : result)
+            {
+                tagsList.push_back(JsonHelper::buildTagSumInfo(
+                    row["id"].as<int>(),
+                    row["name"].as<std::string>()));
+            }
+
+            ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildTagListMessage(tagsList));
+            LOG_INFO << "[TAG] Successfully fetched all tags of user ID: " << userId;
+            return;
+        },
+        [callback](const drogon::orm::DrogonDbException &e)
+        {
+            LOG_ERROR << "[TAG] DB Exception during user tags fetch: " << e.base().what();
+            ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
+            return;
+        },
+        userId);
+}
+
 void TagController::addTagToProject(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject)
 {
     int userId = SessionHelper::getUserIdFromSession(req);

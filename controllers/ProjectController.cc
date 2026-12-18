@@ -2,6 +2,7 @@
 #include <drogon/drogon.h>
 #include <filesystem>
 #include <fstream>
+#include <unordered_map>
 #include "utils/ResponseHelper.h"
 #include "utils/jsonHelper.h"
 #include "utils/SessionHelper.h"
@@ -220,31 +221,97 @@ void ProjectController::getProjectsForUser(
                                         "FROM projects p "
                                         "JOIN access a ON p.id = a.id_project "
                                         "JOIN users u ON a.id_user = u.id "
-                                        "WHERE u.id = $1;";
+                                        "WHERE u.id = $1 "
+                                        "ORDER BY p.name COLLATE NOCASE ASC;";
 
     auto dbClient = drogon::app().getDbClient();
     LOG_INFO << "[PROJECT] Fetching projects for user ID: " << userId;
 
     dbClient->execSqlAsync(
         getListProjects,
-        [callback, userId](const drogon::orm::Result &result)
+        [dbClient, callback, userId](const drogon::orm::Result &result)
         {
-            std::vector<Json::Value> projectsList;
+            struct ProjectRow
+            {
+                int id;
+                std::string name;
+                bool canWrite;
+                int idOwner;
+                std::string ownerName;
+            };
+
+            std::vector<ProjectRow> projectRows;
+            projectRows.reserve(result.size());
+            std::string inClause;
 
             for (auto const &row : result)
             {
-                Json::Value projectObj = JsonHelper::buildProjectInfo(
+                ProjectRow p{
                     row["id"].as<int>(),
                     row["name"].as<std::string>(),
                     row["canWrite"].as<bool>(),
                     row["id_owner"].as<int>(),
-                    row["owner_name"].as<std::string>());
-                // TODO : Ajouter id_owner
-                projectsList.push_back(projectObj);
+                    row["owner_name"].as<std::string>()};
+
+                projectRows.push_back(p);
+
+                if (!inClause.empty())
+                {
+                    inClause += ",";
+                }
+                inClause += std::to_string(p.id);
             }
-            ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildProjectListMessage(projectsList));
-            LOG_INFO << "[PROJECT] Successfully fetched projects for user ID: " << userId;
-            return;
+
+            if (projectRows.empty())
+            {
+                ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildProjectListMessage({}));
+                return;
+            }
+
+            const std::string getTagsForProjects =
+                "SELECT projectId, tagId "
+                "FROM projectTag "
+                "WHERE projectId IN (" +
+                inClause + ");";
+
+            dbClient->execSqlAsync(
+                getTagsForProjects,
+                [callback, userId, projectRows = std::move(projectRows)](const drogon::orm::Result &tagResult)
+                {
+                    std::unordered_map<int, std::vector<int>> tagsByProject;
+                    for (const auto &tagRow : tagResult)
+                    {
+                        int projectId = tagRow["projectId"].as<int>();
+                        int tagId = tagRow["tagId"].as<int>();
+                        tagsByProject[projectId].push_back(tagId);
+                    }
+
+                    std::vector<Json::Value> projectsList;
+                    projectsList.reserve(projectRows.size());
+
+                    for (const auto &p : projectRows)
+                    {
+                        const auto it = tagsByProject.find(p.id);
+                        const std::vector<int> &tagIds = (it != tagsByProject.end()) ? it->second : std::vector<int>{};
+
+                        projectsList.push_back(JsonHelper::buildProjectInfo(
+                            p.id,
+                            p.name,
+                            p.canWrite,
+                            p.idOwner,
+                            p.ownerName,
+                            tagIds));
+                    }
+
+                    ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildProjectListMessage(projectsList));
+                    LOG_INFO << "[PROJECT] Successfully fetched projects for user ID: " << userId;
+                    return;
+                },
+                [callback](const drogon::orm::DrogonDbException &e)
+                {
+                    LOG_ERROR << "[PROJECT] DB Exception during project tags fetch: " << e.base().what();
+                    ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
+                });
         },
         [callback](const drogon::orm::DrogonDbException &e)
         {
@@ -273,34 +340,32 @@ void ProjectController::getUsersForProject(const drogon::HttpRequestPtr &req, st
     LOG_INFO << "[PROJECT] Fetching users for project ID: " << idProject;
 
     ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, false, callback, [getListUsers, callback, idProject, dbClient]()
-                                               {
-                                                   dbClient->execSqlAsync(
-                                                       getListUsers,
-                                                       [callback, idProject](const drogon::orm::Result &result)
-                                                       {
-                                                           std::vector<Json::Value> usersList;
+                                               { dbClient->execSqlAsync(
+                                                     getListUsers,
+                                                     [callback, idProject](const drogon::orm::Result &result)
+                                                     {
+                                                         std::vector<Json::Value> usersList;
 
-                                                           for (auto const &row : result)
-                                                           {
-                                                               Json::Value userObj = JsonHelper::buildUserInfo(
-                                                                   row["id"].as<int>(),
-                                                                   row["username"].as<std::string>(),
-                                                                   row["canWrite"].as<bool>());
-                                                               usersList.push_back(userObj);
-                                                           }
+                                                         for (auto const &row : result)
+                                                         {
+                                                             Json::Value userObj = JsonHelper::buildUserInfo(
+                                                                 row["id"].as<int>(),
+                                                                 row["username"].as<std::string>(),
+                                                                 row["canWrite"].as<bool>());
+                                                             usersList.push_back(userObj);
+                                                         }
 
-                                                           ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildUsersListMessage(usersList));
-                                                           LOG_INFO << "[PROJECT] Successfully fetched users for project ID: " << idProject;
-                                                           return;
-                                                       },
-                                                       [callback](const drogon::orm::DrogonDbException &e)
-                                                       {
-                                                           LOG_ERROR << "[PROJECT] DB Exception during project users fetch: " << e.base().what();
-                                                           ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
-                                                           return;
-                                                       },
-                                                       idProject);
-                                               });
+                                                         ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildUsersListMessage(usersList));
+                                                         LOG_INFO << "[PROJECT] Successfully fetched users for project ID: " << idProject;
+                                                         return;
+                                                     },
+                                                     [callback](const drogon::orm::DrogonDbException &e)
+                                                     {
+                                                         LOG_ERROR << "[PROJECT] DB Exception during project users fetch: " << e.base().what();
+                                                         ResponseHelper::sendJson(callback, drogon::k500InternalServerError, JsonHelper::buildErrorMessage("Internal server error"));
+                                                         return;
+                                                     },
+                                                     idProject); });
 }
 
 void ProjectController::exportOutput(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject)
@@ -327,6 +392,5 @@ void ProjectController::exportOutput(const drogon::HttpRequestPtr &req, std::fun
 
                                                    ResponseHelper::sendFile(callback, drogon::k200OK, filepath);
                                                    LOG_INFO << "[PROJECT] Successfully sent export file for project ID: " << idProject;
-                                                   return;
-                                               });
+                                                   return; });
 }

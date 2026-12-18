@@ -21,18 +21,16 @@ public:
                        int idProject);
 
     void getProjectsForUser(const drogon::HttpRequestPtr &req,
-                         std::function<void(const drogon::HttpResponsePtr &)> &&callback);
+                            std::function<void(const drogon::HttpResponsePtr &)> &&callback);
 
     void getUsersForProject(const drogon::HttpRequestPtr &req,
-                         std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject);
+                            std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject);
 
     void exportOutput(const drogon::HttpRequestPtr &req,
-                          std::function<void(const drogon::HttpResponsePtr &)> &&callback,
-                          int idProject);    
-                          
-    
+                      std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                      int idProject);
 
-private: 
+private:
     inline static const std::filesystem::path PROJECTS_PATH = "data/projects";
     inline static const std::filesystem::path EXPORTS_PATH = "data/exports";
     inline static const std::filesystem::path EXPORT_FILE = "project.pdf";
