@@ -23,6 +23,7 @@
     "app": {
         "enable_session": true,
         "session_timeout": 3600,
-        "session_same_site": "Lax"
+        "session_same_site": "Lax",
+        "client_max_body_size": "16M"
     }
 }
