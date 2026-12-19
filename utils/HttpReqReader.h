@@ -1,6 +1,12 @@
 #pragma once
 #include <drogon/drogon.h>
 
+/**
+ * @brief Helper class for reading HTTP request parameters.
+ * 
+ * Can read parameters from both query strings and JSON bodies, and verify if the parameters are valid and not missing.
+ * If any parameter is missing or invalid, it rejects the request and calls the provided callback.
+ */
 class HttpReqReader
 {
 public:

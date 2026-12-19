@@ -7,6 +7,7 @@
 #include "utils/HttpReqReader.h"
 #include "utils/filepathHelper.h"
 #include "services/MainFileHandler.h"
+#include "utils/Constants.h"
 
 void ProjectWorkspaceController::getProjectTree(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject){
     int userId = SessionHelper::getUserIdFromSession(req);
@@ -26,7 +27,7 @@ void ProjectWorkspaceController::getProjectTree(const drogon::HttpRequestPtr& re
 
             
             // Trouver le dossier du projet
-            std::filesystem::path path = PROJECTS_PATH / std::to_string(idProject);
+            std::filesystem::path path = Constants::PROJECTS_PATH / std::to_string(idProject);
             try{
                 if (!std::filesystem::exists(path)) {
                     Json::Value jsonRoot = JsonHelper::buildErrorMessage("Project doesn't exists. Please create it before accessing it.");
@@ -89,7 +90,7 @@ void ProjectWorkspaceController::getProjectFile(const drogon::HttpRequestPtr& re
             }    
             std::string filename = filenameOpt.value();
             
-            auto rootPath = PROJECTS_PATH / std::to_string(idProject);
+            auto rootPath = Constants::PROJECTS_PATH / std::to_string(idProject);
             std::filesystem::path targetPath(filename);    
             if(FilepathHelper::verifyPathTraversal(rootPath, targetPath) == false){
                 Json::Value jsonRoot = JsonHelper::buildErrorMessage("Access to the file denied.");
@@ -99,7 +100,7 @@ void ProjectWorkspaceController::getProjectFile(const drogon::HttpRequestPtr& re
             }
 
             // Récupération du fichier.
-            std::filesystem::path fullpath = PROJECTS_PATH / std::to_string(idProject) / filename;
+            std::filesystem::path fullpath = Constants::PROJECTS_PATH / std::to_string(idProject) / filename;
 
             if (!std::filesystem::exists(fullpath)) {
                 Json::Value jsonRoot = JsonHelper::buildErrorMessage("File doesn't exists on the server : "+ filename);
@@ -107,24 +108,6 @@ void ProjectWorkspaceController::getProjectFile(const drogon::HttpRequestPtr& re
                 LOG_ERROR << "[WORKSPACE] File not found for project ID: " << idProject << ", filename: " << filename;
                 return;
             }
-
-            // std::string ext = fullpath.extension().string();
-
-            // drogon::ContentType contentType = drogon::CT_TEXT_PLAIN; // Default content type
-            // if(ext == ".png"){
-            //     contentType = drogon::CT_IMAGE_PNG;
-            // }else if(ext == ".jpg" || ext == ".jpeg"){
-            //     contentType = drogon::CT_IMAGE_JPG;
-            // }else if(ext == ".svg"){
-            //     contentType = drogon::CT_IMAGE_SVG_XML;
-            // }else if(ext == ".pdf"){
-            //     contentType = drogon::CT_APPLICATION_PDF;
-            // }
-
-
-            // auto resp = drogon::HttpResponse::newFileResponse(fullpath, fullpath.filename().string(), contentType);
-            // resp->setStatusCode(drogon::k200OK);
-            // callback(resp);
             ResponseHelper::sendFile(callback, drogon::k200OK, fullpath);
             LOG_INFO << "[WORKSPACE] Successfully fetched project file for project ID: " << idProject << ", filename: " << filename;
             return;
@@ -215,8 +198,8 @@ void ProjectWorkspaceController::deleteProjectFileOrDirectory(const drogon::Http
             std::filesystem::path mainPath;
             std::filesystem::path targetPath;
             if(targetOpt.has_value() && mainOpt.has_value()){
-                mainPath = std::filesystem::weakly_canonical(PROJECTS_PATH / std::to_string(idProject) / mainOpt.value());
-                targetPath = std::filesystem::weakly_canonical(PROJECTS_PATH / std::to_string(idProject) / targetOpt.value());
+                mainPath = std::filesystem::weakly_canonical(Constants::PROJECTS_PATH / std::to_string(idProject) / mainOpt.value());
+                targetPath = std::filesystem::weakly_canonical(Constants::PROJECTS_PATH / std::to_string(idProject) / targetOpt.value());
             }else if(!targetOpt.has_value()){
                 ResponseHelper::sendJson(callback, drogon::k404NotFound, JsonHelper::buildErrorMessage("File ID not found in the project."));
                 LOG_ERROR << "[WORKSPACE] File ID not found in project for project ID: " << idProject << ", fileId: " << fileId;
@@ -350,7 +333,7 @@ void ProjectWorkspaceController::moveProjectFileOrDirectory(const drogon::HttpRe
                 return;
             }
             std::filesystem::path newDirPath(newDirPathOpt.value());
-            if(!std::filesystem::is_directory(PROJECTS_PATH / std::to_string(idProject) / newDirPath)){
+            if(!std::filesystem::is_directory(Constants::PROJECTS_PATH / std::to_string(idProject) / newDirPath)){
                 ResponseHelper::sendJson(callback, drogon::k400BadRequest, JsonHelper::buildErrorMessage("Selected element is not a directory."));
                 LOG_ERROR << "[WORKSPACE] Element ID: " << newDirId << " is not a directory for project ID: " << idProject;
                 return;
@@ -541,4 +524,31 @@ void ProjectWorkspaceController::importFile(const drogon::HttpRequestPtr& req, s
 
         });
         
+}
+
+void ProjectWorkspaceController::exportLog(const drogon::HttpRequestPtr& req, std::function<void (const drogon::HttpResponsePtr &)> &&callback, int idProject){
+    int userId = SessionHelper::getUserIdFromSession(req);
+    if (userId == -1) {
+        ResponseHelper::sendJson(callback, drogon::k401Unauthorized, JsonHelper::buildErrorMessage("User not authenticated."));
+        return;
+    }
+
+    LOG_INFO << "[WORKSPACE] Exporting log for project ID: " << idProject << " for user ID: " << userId;
+
+    HttpReqReader reader(req);
+    std::uint64_t cursor = reader.getInt("cursor", HttpReqReader::Source::Query);
+    if(reader.rejectIfInvalid(callback)){
+        return;
+    }
+
+    ProjectAccessGuard::checkProjectAccessHttp(userId, idProject, false, callback,
+        [callback, idProject, userId, cursor](){
+        std::shared_ptr<ProjectRoom> room = RoomManagerFactory::getInstance()->getRoom(idProject);
+        if(checkPreconditon(room, userId, idProject, callback) == false){
+            return;
+        }
+        const LogChunk log = room->readLogFrom(cursor);
+
+        ResponseHelper::sendJson(callback, drogon::k200OK, JsonHelper::buildNewLogHttpMessage(log.content, log.cursor, log.reset));
+    });
 }

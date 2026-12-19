@@ -10,7 +10,9 @@
 using namespace drogon;
 
 
-
+/**
+ * @brief Filter for authenticating HTTP requests.
+ */
 class AuthFilter : public HttpFilter<AuthFilter>
 {
   public:
