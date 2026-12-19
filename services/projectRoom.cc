@@ -218,7 +218,7 @@ void ProjectRoom::applyDiffs(){
 }
 
 bool ProjectRoom::applyPatchToProject(std::string const & patch){
-    std::filesystem::path tempPatchPath(Constants::TMP_PATH / std::to_string(_roomId) / ".patch");
+    std::filesystem::path tempPatchPath(Constants::TMP_PATH / (std::to_string(_roomId) + ".patch"));
     std::ofstream patchFile(tempPatchPath);
     if (!patchFile.is_open()) return false;
     patchFile << patch;
