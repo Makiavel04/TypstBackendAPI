@@ -570,3 +570,9 @@ data/
 
 # Dossier de build explicite (pour être sûr qu'il soit ignoré en bloc)
 /build/
+
+# Uploads temporaires de Drogon
+uploads/
+
+# Anciennes configs
+config.json.old

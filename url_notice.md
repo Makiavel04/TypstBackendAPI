@@ -1,96 +1,103 @@
-# Référence API HTTP et WebSocket
+# Référence API — HTTP et WebSocket
 
-Cette documentation décrit les routes et formats présents dans le backend.
+Documentation établie à partir des routes des contrôleurs et des helpers de réponses actuellement présents dans le projet. Les conditions et réponses ci-dessous décrivent le comportement visible dans le code ; elles ne constituent pas une garantie d’exécution.
 
-## Configuration et authentification
+## Configuration et conventions
 
-En configuration locale (`config.json`) :
+Configuration locale de `config.json` :
 
 ```text
 HTTP : http://localhost:8081
 WS   : ws://localhost:8081
 ```
 
-Le backend utilise une session serveur Drogon, pas un token dans le JSON. Après `register` ou `login`, le client doit conserver et renvoyer le cookie de session reçu dans `Set-Cookie` pour les requêtes protégées et le handshake WebSocket. La session expire après 3600 secondes et est configurée avec `SameSite=Lax`.
+Le backend utilise une session serveur Drogon. Après inscription ou connexion, conserver le cookie de session reçu (`Set-Cookie`) et le renvoyer dans les requêtes protégées et lors du handshake WebSocket. La configuration active les sessions, avec un timeout de 3600 secondes et `SameSite=Lax`.
 
-Les appels navigateur depuis une autre origine nécessitent une attention particulière : le backend renvoie `Access-Control-Allow-Origin: *` sans autoriser les credentials. Le navigateur ne pourra donc pas utiliser ce cookie cross-origin comme une session avec credentials.
+Le serveur écoute en HTTP sans TLS dans la configuration locale. Les en-têtes CORS actuels autorisent `Access-Control-Allow-Origin: *`, mais ne définissent pas `Access-Control-Allow-Credentials`; les appels navigateur cross-origin avec cookie nécessitent donc une configuration adaptée.
 
-Les paramètres de corps sont lus dans un objet JSON (`Content-Type: application/json`). Les champs requis absents, vides ou de type invalide renvoient généralement `400` avec :
+Pour les routes qui lisent un corps JSON, envoyer `Content-Type: application/json` et un objet JSON. Les paramètres de corps sont requis sauf indication contraire. Les paramètres `Query` se placent dans l’URL, les paramètres `Path` dans le chemin.
+
+Les erreurs JSON ont généralement la forme suivante :
 
 ```json
-{
-  "action": "error",
-  "message": "..."
-}
+{"action":"error","message":"..."}
 ```
 
-`id`, `idProject` et `fileId` désignent des entiers. Les booléens JSON sont `true` ou `false`.
+Les réponses de fichier sont binaires, et plusieurs opérations de workspace réussies renvoient un corps vide. Le statut HTTP reste donc important pour interpréter la réponse.
+
+### Authentification et accès
+
+- Les routes marquées **Session requise** vérifient la session utilisateur, directement ou via `AuthFilter`.
+- Le contrôle de session seul ne donne pas accès à tous les projets : les routes de projet contrôlent également l’accès en lecture ou en écriture, selon l’opération.
+- Le contrôle d’accès générique à un projet renvoie `404` pour un projet inexistant ou un accès refusé, et `500` si la vérification en base échoue.
+- Les contrôles de workspace exigent en plus que l’utilisateur soit connecté à la room WebSocket du projet.
 
 # API HTTP
 
 ## AuthController
 
-Ces routes ne requièrent pas le filtre `AuthFilter`. Une session existante empêche toutefois de refaire une inscription ou une connexion.
+Ces routes ne passent pas par `AuthFilter`. L’inscription et la connexion refusent toutefois une session déjà authentifiée.
 
 ### `POST /back/register`
 
-- **Arguments (JSON body)** :
+- **Session** : non requise ; doit être absente/non authentifiée.
+- **Corps JSON** :
   - `username` (string, requis)
   - `password` (string, requis)
-- **Conditions** : aucune session déjà authentifiée ; le nom d’utilisateur doit pouvoir être inséré en base.
-- **Succès `200`** : crée le compte et ajoute `userId` à la session.
+- **Succès `200`** : crée le compte, ajoute `userId` à la session et répond :
 
 ```json
 {"action":"login","message":"Register successful"}
 ```
 
-- **Erreurs** : `400` corps/champs invalides ; `401` session déjà authentifiée ; `500` erreur de hachage ou de base de données.
+- **Erreurs** : `400` corps/champ absent ou invalide ; `401` si déjà authentifié ; `500` si le hachage ou l’insertion en base échoue (y compris les erreurs telles qu’un nom déjà utilisé).
 
 ### `POST /back/login`
 
-- **Arguments (JSON body)** :
+- **Session** : non requise ; doit être absente/non authentifiée.
+- **Corps JSON** :
   - `username` (string, requis)
   - `password` (string, requis)
-- **Conditions** : aucune session déjà authentifiée ; identifiants correspondant à un compte.
-- **Succès `200`** : ajoute `userId` à la session et renvoie :
+- **Succès `200`** : ajoute `userId` à la session et répond :
 
 ```json
 {"action":"login","message":"Login successful"}
 ```
 
-- **Erreurs** : `400` corps/champs invalides ; `401` session déjà authentifiée ou identifiants incorrects ; `500` erreur de base de données.
+- **Erreurs** : `400` corps/champ absent ou invalide ; `401` si déjà authentifié ou identifiants incorrects ; `500` erreur de base de données.
 
 ### `POST /back/logout`
 
+- **Session** : requise.
 - **Arguments** : aucun.
-- **Conditions** : session authentifiée.
-- **Succès `200`** : efface la session.
+- **Succès `200`** : vide la session.
 
 ```json
 {"action":"logout","message":"Logout successful."}
 ```
 
-- **Erreur** : `401` si l’utilisateur n’est pas authentifié.
+- **Erreur** : `401` si la session n’est pas authentifiée.
 
 ### `GET /back/auth/check`
 
+- **Session** : requise.
 - **Arguments** : aucun.
-- **Conditions** : session authentifiée.
 - **Succès `200`** :
 
 ```json
 {"action":"login","message":"User is authenticated."}
 ```
 
-- **Erreur** : `401` si l’utilisateur n’est pas authentifié.
+- **Erreur** : `401` si la session n’est pas authentifiée.
 
 ## UserController
 
 ### `GET /back/users/search?pattern=...`
 
-- **Arguments (query)** :
-  - `pattern` (string, requis) : recherche partielle, insensible à la casse.
-- **Conditions** : session authentifiée. Le résultat est limité à 10 utilisateurs.
+- **Session** : requise (`AuthFilter` et vérification de session).
+- **Query** :
+  - `pattern` (string, requis) : fragment de nom d’utilisateur ; recherche insensible à la casse.
+- **Traitement** : au plus 10 résultats, triés par nom d’utilisateur.
 - **Succès `200`** :
 
 ```json
@@ -102,43 +109,44 @@ Ces routes ne requièrent pas le filtre `AuthFilter`. Une session existante emp�
 }
 ```
 
-- **Erreurs** : `400` paramètre manquant/invalide ; `401` non authentifié ; `500` erreur de base de données.
+- **Erreurs** : `400` paramètre absent/invalide ; `401` non authentifié ; `500` erreur de base de données.
 
 ## ProjectController
 
-Toutes les routes de ce contrôleur nécessitent une session authentifiée.
+Toutes les routes de ce contrôleur requièrent une session.
 
 ### `POST /back/projects/create`
 
-- **Arguments (JSON body)** :
+- **Corps JSON** :
   - `projectName` (string, requis)
-- **Conditions** : session authentifiée ; nom de projet insérable en base.
-- **Succès `201`** : crée le projet, son fichier `main.typ` et l’accès propriétaire.
+- **Conditions** : utilisateur authentifié ; le projet et l’accès propriétaire doivent pouvoir être créés. Le code crée également le dossier de projet, `main.typ` et le dossier d’export.
+- **Succès `201`** :
 
 ```json
 {"action":"create_project","project_name":"Mon projet","id":42}
 ```
 
-- **Erreurs** : `400` création ou attribution d’accès impossible ; `500` erreur de base de données ou de système de fichiers.
+- **Erreurs** : `400` création du projet ou attribution de l’accès impossible ; `401` non authentifié ; `500` erreur DB ou filesystem.
 
 ### `DELETE /back/projects/{idProject}/delete`
 
-- **Arguments (path)** :
+- **Path** :
   - `idProject` (entier, requis)
-- **Conditions** : session authentifiée ; l’utilisateur doit être propriétaire du projet.
+- **Conditions** : l’utilisateur doit être propriétaire du projet.
 - **Succès `200`** :
 
 ```json
 {"action":"delete_project","id":42}
 ```
 
-- **Erreurs** : `404` projet absent ou utilisateur non propriétaire ; `500` erreur de suppression du dossier ou de base de données.
+- **Erreurs** : `401` non authentifié ; `404` projet absent ou utilisateur non propriétaire ; `500` erreur lors de la suppression du dossier ou en base.
 
 ### `GET /back/projects/list`
 
 - **Arguments** : aucun.
-- **Conditions** : session authentifiée.
-- **Succès `200`** : projets auxquels l’utilisateur a accès.
+- **Conditions** : session authentifiée ; renvoie les projets accessibles à l’utilisateur.
+- **Tri** : nom de projet, insensible à la casse.
+- **Succès `200`** (chaque élément contient les identifiants de tags associés) :
 
 ```json
 {
@@ -149,19 +157,23 @@ Toutes les routes de ce contrôleur nécessitent une session authentifiée.
       "project_name": "Mon projet",
       "canWrite": true,
       "owner_id": 7,
-      "owner_name": "alice"
+      "owner_name": "alice",
+      "tags": [3, 8]
     }
   ]
 }
 ```
 
-- **Erreur** : `500` erreur de base de données.
+Quand l’utilisateur n’a aucun projet, `projects` est un tableau vide. Les tags sont renvoyés sous forme d’identifiants, pas d’objets détaillés.
+
+- **Attention sur `owner_name`** : dans la requête actuelle, ce champ vient de l’utilisateur associé à la ligne `access` filtrée par l’ID de l’utilisateur connecté. Il peut donc contenir le nom de l’utilisateur connecté plutôt que celui du propriétaire indiqué par `owner_id`.
+- **Erreurs** : `401` non authentifié ; `500` erreur de lecture des projets ou de leurs tags.
 
 ### `GET /back/projects/{idProject}/users`
 
-- **Arguments (path)** :
+- **Path** :
   - `idProject` (entier, requis)
-- **Conditions** : session authentifiée ; accès en lecture au projet.
+- **Conditions** : accès en lecture au projet.
 - **Succès `200`** :
 
 ```json
@@ -174,61 +186,183 @@ Toutes les routes de ce contrôleur nécessitent une session authentifiée.
 }
 ```
 
-- **Erreurs** : `404` projet absent ou accès refusé ; `500` erreur de base de données.
+- **Erreurs** : `401` non authentifié ; `404` projet absent ou accès refusé ; `500` erreur de base de données.
 
 ### `GET /back/projects/{idProject}/export`
 
-- **Arguments (path)** :
+- **Path** :
   - `idProject` (entier, requis)
-- **Conditions** : session authentifiée ; accès en lecture au projet ; PDF d’export présent.
-- **Succès `200`** : contenu du fichier PDF (réponse binaire, pas JSON).
-- **Erreurs** : `404` accès/projet refusé ou fichier export absent ; `500` erreur lors du contrôle d’accès.
+- **Conditions** : accès en lecture au projet ; le PDF d’export doit exister.
+- **Succès `200`** : fichier `project.pdf` en réponse binaire, avec le nom de fichier et le type de contenu détecté (`application/pdf`).
+- **Erreurs** : `401` non authentifié ; `404` accès/projet refusé ou PDF absent ; `500` erreur du contrôle d’accès.
 
 ## ProjectAccessController
 
-Les deux routes requièrent une session. Seul le propriétaire du projet peut accorder ou révoquer les accès. Le propriétaire ne peut pas être ajouté ou retiré comme utilisateur cible.
+Les deux routes demandent une session. Seul le propriétaire peut modifier les accès ; le propriétaire lui-même ne peut pas être ajouté ou retiré comme cible.
 
 ### `POST /back/projects/{idProject}/access/update`
 
-- **Arguments** :
-  - Path : `idProject` (entier, requis)
-  - JSON body : `targetId` (entier, requis), `canWrite` (booléen, requis)
-- **Conditions** : l’utilisateur connecté est propriétaire ; l’utilisateur cible et le projet existent.
+- **Path** :
+  - `idProject` (entier, requis)
+- **Corps JSON** :
+  - `targetId` (entier, requis) : identifiant de l’utilisateur cible.
+  - `canWrite` (booléen, requis) : `true` pour autoriser l’écriture, `false` pour lecture seule.
+- **Conditions** : utilisateur connecté propriétaire du projet ; utilisateur cible existant et non propriétaire.
 - **Succès `200`** :
 
 ```json
-{
-  "action": "access_updated",
-  "user": 12,
-  "project": 42,
-  "canWrite": false
-}
+{"action":"access_updated","user":12,"project":42,"canWrite":false}
 ```
 
-- **Erreurs** : `400` corps/champs invalides ; `404` cible/projet invalide ou accès non modifiable ; `500` erreur de base de données.
+Si l’utilisateur cible est connecté à la room, son droit d’écriture dans le contexte WebSocket est actualisé.
+
+- **Erreurs** : `400` corps/champ invalide ; `401` non authentifié ; `404` cible/projet introuvable ou opération non applicable ; `500` erreur DB.
 
 ### `DELETE /back/projects/{idProject}/access/revoke?targetId=12`
 
-- **Arguments** :
-  - Path : `idProject` (entier, requis)
-  - Query : `targetId` (entier, requis)
-- **Conditions** : l’utilisateur connecté est propriétaire ; un accès existe pour la cible ; la cible n’est pas le propriétaire.
+- **Path** :
+  - `idProject` (entier, requis)
+- **Query** :
+  - `targetId` (entier, requis) : identifiant de l’utilisateur dont l’accès doit être révoqué.
+- **Conditions** : l’utilisateur connecté est propriétaire ; l’accès cible doit exister ; la cible ne peut pas être le propriétaire.
 - **Succès `200`** :
 
 ```json
 {"action":"access_revoked","user":12,"project":42}
 ```
 
-- **Erreurs** : `400` paramètre invalide/manquant ; `404` accès absent ou demande non autorisée ; `500` erreur de base de données.
+Les connexions WebSocket actives de la cible à cette room sont averties puis fermées.
+
+- **Erreurs** : `400` query/champ invalide ; `401` non authentifié ; `404` accès absent ou demande non autorisée ; `500` erreur DB.
+
+## TagController
+
+Toutes les routes de ce contrôleur requièrent une session. Les tags sont personnels (propriétaire `id_owner`) et peuvent être associés à des projets.
+
+### `POST /back/tags/create`
+
+- **Corps JSON** :
+  - `tagName` (string, requis)
+- **Conditions** : l’utilisateur connecté devient propriétaire du tag ; le nom doit pouvoir être inséré.
+- **Succès `201`** :
+
+```json
+{"action":"create_tag","tag_name":"Cours","id":3,"owner_id":7}
+```
+
+- **Erreurs** : `400` corps/champ invalide ; `401` non authentifié ; `409` insertion sans ligne créée (par exemple tag déjà existant) ; `500` erreur DB.
+
+### `DELETE /back/tags/{idTag}/delete`
+
+- **Path** :
+  - `idTag` (entier, requis)
+- **Conditions** : l’utilisateur connecté doit être propriétaire du tag.
+- **Succès `200`** :
+
+```json
+{"action":"delete_tag","id":3}
+```
+
+- **Erreurs** : `401` non authentifié ; `404` tag absent ou non détenu par l’utilisateur ; `500` erreur DB.
+
+### `GET /back/tags/search?pattern=...`
+
+- **Query** :
+  - `pattern` (string, requis) : fragment du nom de tag, recherche insensible à la casse.
+- **Conditions** : recherche limitée aux tags appartenant à l’utilisateur connecté ; au plus 10 résultats, triés par nom.
+- **Succès `200`** :
+
+```json
+{
+  "action": "tags_list",
+  "tags": [
+    {"id": 3, "tag_name": "Cours"}
+  ]
+}
+```
+
+- **Erreurs** : `400` paramètre absent/invalide ; `401` non authentifié ; `500` erreur DB.
+
+### `GET /back/tags/list`
+
+- **Arguments** : aucun.
+- **Conditions** : renvoie tous les tags appartenant à l’utilisateur connecté, triés par nom sans tenir compte de la casse.
+- **Succès `200`** :
+
+```json
+{
+  "action": "tags_list",
+  "tags": [
+    {"id": 3, "tag_name": "Cours"}
+  ]
+}
+```
+
+- **Erreurs** : `401` non authentifié ; `500` erreur DB.
+
+### `POST /back/projects/{idProject}/tags/add`
+
+- **Path** :
+  - `idProject` (entier, requis)
+- **Corps JSON** :
+  - `tagId` (entier, requis)
+- **Conditions effectives dans le code** : une ligne d’accès au projet doit exister pour l’utilisateur connecté et le tag doit lui appartenir. La route ne demande pas explicitement `canWrite`.
+- **Succès `200`** :
+
+```json
+{"action":"add_project_tag","project":42,"tag":3}
+```
+
+- **Erreurs** : `400` corps/champ invalide ; `401` non authentifié ; `404` projet, accès ou tag introuvable/non détenu ; `500` erreur DB.
+
+### `DELETE /back/projects/{idProject}/tags/{idTag}/remove`
+
+- **Path** :
+  - `idProject` (entier, requis)
+  - `idTag` (entier, requis)
+- **Conditions effectives dans le code** : le tag doit appartenir à l’utilisateur connecté et l’association tag-projet doit exister. Cette route ne vérifie pas séparément un droit d’accès au projet.
+- **Succès `200`** :
+
+```json
+{"action":"remove_project_tag","project":42,"tag":3}
+```
+
+- **Erreurs** : `401` non authentifié ; `404` association absente ou tag non détenu ; `500` erreur DB.
+
+### `GET /back/projects/{idProject}/tags`
+
+- **Path** :
+  - `idProject` (entier, requis)
+- **Conditions effectives dans le code** : renvoie les tags associés au projet qui appartiennent à l’utilisateur connecté. Le contrôleur ne fait pas d’appel au contrôle générique d’accès au projet.
+- **Succès `200`** :
+
+```json
+{
+  "action": "tags_list",
+  "tags": [
+    {"id": 3, "tag_name": "Cours"}
+  ]
+}
+```
+
+- **Erreurs** : `401` non authentifié ; `500` erreur DB. Une liste vide est possible.
 
 ## ProjectWorkspaceController
 
-Le préfixe des routes de fichiers est `/back/projects/{id}/workspace` (`id` est l’identifiant du projet). Toutes les routes demandent une session et un accès au projet. Les opérations sur les fichiers requièrent également que l’utilisateur soit connecté à la room du projet via WebSocket.
+Les routes de workspace exigent une session. Elles contrôlent l’accès au projet, puis requièrent généralement une room active et l’utilisateur connecté à cette room. Les opérations de lecture demandent l’accès en lecture ; création/modification/import demandent l’accès en écriture.
+
+Préfixe utilisé pour les routes de fichiers :
+
+```text
+/back/projects/{id}/workspace
+```
+
+`id` est l’identifiant entier du projet.
 
 ### `GET /back/projects/{id}/workspace/tree`
 
-- **Arguments (path)** : `id` (entier, requis).
-- **Conditions** : accès en lecture ; room ouverte ; utilisateur présent dans cette room.
+- **Arguments** : `id` dans le path.
+- **Conditions** : accès en lecture ; room ouverte ; utilisateur connecté à la room.
 - **Succès `200`** :
 
 ```json
@@ -246,92 +380,129 @@ Le préfixe des routes de fichiers est `/back/projects/{id}/workspace` (`id` est
 }
 ```
 
-Les identifiants d’éléments (`id`) servent aux routes de lecture, modification, suppression et sélection de fichier.
+Chaque nœud contient `name`, `id`, `isMain` et `type`; les dossiers ont également `children`. Les IDs sont ceux à utiliser pour les opérations qui ciblent un élément.
 
-- **Erreurs** : `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` projet/room absent ou accès refusé ; `400` chemin de projet invalide.
+- **Erreurs** : `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/projet/room absent ; `400` chemin inexistant invalide ou erreur filesystem.
 
 ### `GET /back/projects/{id}/workspace/file?fileId=2`
 
-- **Arguments** :
-  - Path : `id` (entier, requis)
-  - Query : `fileId` (entier, requis ; identifiant provenant de l’arborescence)
-- **Conditions** : accès en lecture ; room ouverte ; utilisateur présent dans cette room ; fichier existant dans le projet.
-- **Succès `200`** : contenu brut du fichier (pas d’enveloppe JSON).
-- **Erreurs** : `400` paramètre/chemin invalide ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès, room, identifiant de fichier ou fichier absent.
+- **Path** : `id` (entier).
+- **Query** : `fileId` (entier, requis), l’ID d’un nœud de l’arborescence.
+- **Conditions** : accès en lecture ; room ouverte ; utilisateur connecté à la room ; élément et fichier présents.
+- **Succès `200`** : fichier renvoyé en binaire, sans enveloppe JSON. Le type MIME dépend de l’extension reconnue ; sinon, `application/octet-stream`.
+- **Erreurs** : `400` paramètre invalide ou chemin refusé ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room/ID/fichier absent.
 
 ### `PUT /back/projects/{id}/workspace/create`
 
-- **Arguments** :
-  - Path : `id` (entier, requis)
-  - JSON body : `filename` (string, chemin relatif requis), `type` (string requis : `"file"` ou `"directory"`)
-- **Conditions** : droit d’écriture ; room ouverte ; utilisateur présent dans la room ; chemin relatif autorisé.
-- **Succès `201`** : corps vide ; diffuse une notification de changement d’arborescence.
-- **Erreurs** : `400` champs invalides ou type différent de `file`/`directory` ; `401` non authentifié ; `404` projet/accès/room absent ; `403` utilisateur non connecté à la room ; `500` erreur de création.
+- **Path** : `id` (entier).
+- **Corps JSON** :
+  - `filename` (string, requis) : chemin relatif du nouveau fichier ou dossier.
+  - `type` (string, requis) : `"file"` ou `"directory"`.
+- **Conditions** : droit d’écriture ; room ouverte ; utilisateur connecté à la room ; chemin situé dans le projet ; destination non existante.
+- **Succès `201`** : réponse vide ; une notification WebSocket `{"action":"tree"}` est diffusée.
+- **Erreurs** : `400` paramètres invalides ou type inconnu ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room/projet absent ; `500` exception de création filesystem.
 
 ### `DELETE /back/projects/{id}/workspace/delete?fileId=3`
 
-- **Arguments** :
-  - Path : `id` (entier, requis)
-  - Query : `fileId` (entier, requis)
-- **Conditions** : droit d’écriture ; room ouverte ; utilisateur présent dans la room ; l’élément existe et n’est ni le fichier principal ni un dossier contenant le fichier principal.
-- **Succès `200`** : corps vide ; diffuse une notification de changement d’arborescence.
-- **Erreurs** : `400` suppression interdite ou erreur de fichier ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès, room ou fichier absent.
+- **Path** : `id` (entier).
+- **Query** : `fileId` (entier, requis).
+- **Conditions** : droit d’écriture ; room ouverte ; utilisateur connecté à la room ; ID présent ; l’élément ne doit être ni le fichier principal ni un parent de celui-ci.
+- **Succès `200`** : réponse vide ; notification WebSocket `{"action":"tree"}`.
+- **Erreurs** : `400` suppression interdite ou exception de suppression ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room/ID absent.
 
 ### `POST /back/projects/{id}/workspace/rename`
 
-- **Arguments** :
-  - Path : `id` (entier, requis)
-  - JSON body : `fileId` (entier, requis), `newFilename` (string, nom relatif requis)
-- **Conditions** : droit d’écriture ; room ouverte ; utilisateur présent dans la room ; l’élément existe ; le nouveau nom ne doit pas déplacer l’élément dans un autre dossier.
-- **Succès `200`** : corps vide ; diffuse une notification d’arborescence. Si le fichier principal est renommé, le chemin principal est mis à jour.
-- **Erreurs** : `400` paramètres invalides ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room absent ; `500` erreur de renommage.
+- **Path** : `id` (entier).
+- **Corps JSON** :
+  - `fileId` (entier, requis) : ID de l’élément à renommer.
+  - `newFilename` (string, requis) : nouveau nom dans le même dossier ; ce champ n’est pas un chemin de déplacement.
+- **Conditions** : droit d’écriture ; room ouverte ; utilisateur connecté à la room ; élément existant ; nouveau nom valide et destination libre.
+- **Succès `200`** : réponse vide ; notification WebSocket `{"action":"tree"}`. Si le fichier principal est renommé, son chemin est mis à jour.
+- **Erreurs** : `400` paramètres invalides ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room absent ; `500` exception de renommage.
 
 ### `POST /back/projects/{id}/workspace/move`
 
-- **Arguments** :
-  - Path : `id` (entier, requis)
-  - JSON body : `fileId` (entier, requis), `newPath` (string, chemin relatif de destination requis)
-- **Conditions** : droit d’écriture ; room ouverte ; utilisateur présent dans la room ; destination dans le projet et non existante ; un dossier ne peut pas être déplacé dans lui-même.
-- **Succès `200`** : corps vide ; diffuse une notification d’arborescence. Si le fichier principal est déplacé, son chemin est mis à jour.
-- **Erreurs** : `400` paramètres invalides ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room absent ; `500` erreur de déplacement.
+- **Path** : `id` (entier).
+- **Corps JSON** :
+  - `fileId` (entier, requis) : ID de l’élément à déplacer.
+  - `newDirId` (entier, requis) : ID du dossier de destination, obtenu dans l’arborescence.
+- **Comportement** : le serveur reconstitue le chemin de destination et conserve le nom actuel de l’élément. Il ne faut pas fournir un chemin ou un nom dans `newDirId`.
+- **Conditions** : droit d’écriture ; room ouverte ; utilisateur connecté à la room ; `newDirId` désigne un dossier ; l’élément à déplacer existe ; le déplacement ne crée pas de destination déjà existante ni de déplacement d’un dossier dans lui-même.
+- **Succès `200`** : réponse vide ; notification WebSocket `{"action":"tree"}`. Si le fichier principal est déplacé, son chemin est mis à jour.
+- **Erreurs** : `400` paramètres invalides, cible qui n’est pas un dossier ou déplacement invalide ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room/ID cible/ID élément absent ; `500` autre exception de déplacement.
 
-### `POST /back/projects/{idProject}/mainfile`
+### `POST /back/projects/{idProject}/workspace/mainfile`
 
-- **Arguments** :
-  - Path : `idProject` (entier, requis)
-  - JSON body : `newMainFileId` (entier, requis ; `id` d’un fichier de l’arborescence)
-- **Conditions** : session authentifiée ; utilisateur propriétaire du projet ; fichier présent dans le projet.
+- **Path** : `idProject` (entier).
+- **Corps JSON** :
+  - `newMainFileId` (entier, requis) : ID du fichier à définir comme fichier principal.
+- **Conditions** : l’utilisateur connecté doit être propriétaire du projet ; le fichier ID doit être connu de la room.
 - **Succès `200`** :
 
 ```json
 {"action":"change_main_file","id":42,"filename":"chapitres/introduction.typ"}
 ```
 
-- **Erreurs** : `400` corps/champ invalide ; `404` projet absent, utilisateur non propriétaire ou fichier absent ; `500` erreur de base de données/mise à jour.
+- **Erreurs** : `400` corps/champ invalide ; `401` non authentifié ; `404` projet absent, utilisateur non propriétaire ou fichier introuvable ; `500` erreur DB ou mise à jour du fichier principal.
 
-Les routes `create`, `delete`, `rename` et `move` sont aussi enregistrées pour `OPTIONS`. Les pré-requêtes CORS sont traitées globalement par le serveur et répondent sans exécuter les opérations métier.
+### `POST /back/projects/{id}/workspace/import`
+
+- **Path** : `id` (entier).
+- **Corps** : `multipart/form-data` contenant au moins un fichier. Le code importe le premier fichier reçu ; son nom d’origine est utilisé comme nom dans la racine du projet.
+- **Conditions** : droit d’écriture ; room ouverte ; utilisateur connecté à la room ; nom de fichier importable dans le projet.
+- **Succès `200`** : réponse vide ; notification WebSocket `{"action":"tree"}`.
+- **Erreurs** : `400` fichier absent, requête multipart invalide ou chemin refusé ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room absent ; `500` erreur filesystem/import.
+
+### `GET /back/projects/{idProject}/workspace/log?cursor=0`
+
+- **Path** : `idProject` (entier).
+- **Query** :
+  - `cursor` (entier requis par le lecteur de requête ; offset en octets dans le fichier de log).
+- **Conditions** : accès en lecture ; room ouverte ; utilisateur connecté à la room.
+- **Succès `200`** :
+
+```json
+{
+  "action": "new_log",
+  "content": "Log output...\n",
+  "cursor": 42,
+  "reset": false
+}
+```
+
+`content` contient les lignes complètes disponibles après le curseur. `cursor` est le nouvel offset en octets. `reset` indique que le curseur fourni était supérieur à la taille courante du log et que la lecture a repris au début. Si le fichier de log est absent/non lisible, le helper renvoie un contenu vide avec un curseur réinitialisé.
+
+- **Erreurs** : `400` curseur absent/invalide ; `401` non authentifié ; `403` utilisateur non connecté à la room ; `404` accès/room absent ; `500` erreur de vérification d’accès.
+
+Les opérations `create`, `delete`, `rename`, `move` et `import` sont aussi enregistrées pour `OPTIONS`. Le serveur traite globalement les requêtes pré-vol CORS `OPTIONS`.
 
 # API WebSocket collaborative
 
-## Connexion
+## Connexion à une room
 
 ### `GET /back/projects/rooms?room={idProject}`
 
-URL locale :
+Exemple local :
 
 ```text
 ws://localhost:8081/back/projects/rooms?room=42
 ```
 
-- **Authentification** : le handshake doit transmettre le cookie de session de la connexion HTTP.
-- **Paramètre query** : `room` (entier, requis en pratique) identifiant du projet. Le contrôleur ne lit actuellement que ce paramètre ; les anciens paramètres `name` et `filename` sont ignorés.
+- **Authentification** : transmettre le cookie de session dans le handshake.
+- **Query** : `room` (ID entier du projet). Le code ne lit pas les paramètres `name` ou `filename`.
 - **Conditions** : session authentifiée et accès en lecture au projet.
-- **À la connexion** : le serveur crée ou rejoint la room. Lorsqu’il crée une nouvelle room, le fichier principal devient le fichier de travail initial. Si la room existe déjà, le client doit sélectionner son fichier avec `switch_file`. Aucun message JSON de succès initial n’est envoyé.
-- **Refus** : le handshake/socket est fermé si l’accès au projet est refusé ou si la room ne peut pas être créée.
+- **À la connexion** : l’utilisateur rejoint la room et son fichier de travail initial est défini sur le fichier principal, que la room vienne d’être créée ou qu’elle existe déjà.
+- **Succès** : après connexion, le serveur envoie :
+
+```json
+{"action":"ws_connected"}
+```
+
+- **Refus** : le socket est fermé si le projet/l’accès est refusé ou si la room ne peut pas être créée. Une erreur JSON peut être envoyée avant fermeture en cas d’exception pendant la création de room.
 
 ## Messages client → serveur
 
-Les messages applicatifs doivent être des trames texte contenant un objet JSON.
+Les messages applicatifs attendus sont des trames texte contenant un objet JSON.
 
 ### Envoyer un diff
 
@@ -339,7 +510,9 @@ Les messages applicatifs doivent être des trames texte contenant un objet JSON.
 {"action":"diff","patch":"<texte du patch>"}
 ```
 
-`patch` est une chaîne contenant le patch de modification attendu par le backend. Le client doit avoir un fichier de travail sélectionné et le droit d’écriture. Les diffs sont mis en file, appliqués périodiquement au projet, puis diffusés aux autres utilisateurs de la room qui travaillent sur le même fichier.
+- `patch` (string) : patch de modification.
+- Le diff est pris en compte si le contexte a un fichier de travail défini et `canWrite=true`. Les diffs sont appliqués périodiquement ; après application, ils sont diffusés aux autres utilisateurs de la room travaillant sur le même fichier.
+- Le serveur ne renvoie pas d’accusé de réception dédié à l’émetteur.
 
 ### Changer de fichier de travail
 
@@ -347,16 +520,26 @@ Les messages applicatifs doivent être des trames texte contenant un objet JSON.
 {"action":"switch_file","filename":2}
 ```
 
-Bien que la propriété s’appelle `filename`, sa valeur attendue est un **entier `fileId`**, obtenu dans `content` de la réponse HTTP `/tree` — pas un nom de fichier. Un identifiant de fichier inexistant provoque un message `error`.
+- `filename` est historiquement le nom de la clé, mais sa valeur attendue est un entier `fileId` issu du `tree`, et non un chemin ou nom de fichier.
+- Un ID invalide/non existant produit un message WebSocket `error`.
 
-### Demander si un rendu plus récent est disponible
+### Vérifier si un rendu PDF est plus récent
 
 ```json
-{"action":"new_render_ask","timestamp":1734200000000}
+{"action":"new_render","timestamp":1734200000000}
 ```
 
-- `timestamp` (entier 64 bits, millisecondes depuis l’époque Unix) : timestamp du PDF dont le client dispose déjà. Utiliser `0` si aucun rendu précédent n’est connu.
-- Le serveur compare cette valeur à la date de modification de `project.pdf`.
+- `timestamp` (entier 64 bits, millisecondes depuis l’époque Unix) : timestamp du PDF détenu par le client ; s’il est omis, le code utilise `0`.
+- Le serveur compare le timestamp avec la date de modification du `project.pdf`.
+
+### Vérifier si le log a changé
+
+```json
+{"action":"new_log","cursor":42}
+```
+
+- `cursor` (entier non signé lu comme `uint64`, offset en octets connu du client) ; s’il est omis, le code utilise `0`.
+- Cette vérification indique si la taille du log diffère du curseur. Pour recevoir le contenu, appeler ensuite la route HTTP `GET /back/projects/{idProject}/workspace/log?cursor=...`.
 
 ## Messages serveur → client
 
@@ -366,25 +549,40 @@ Bien que la propriété s’appelle `filename`, sa valeur attendue est un **enti
 {"action":"diff","patch":"<texte du patch>"}
 ```
 
-Le serveur diffuse normalement les diffs aux autres connexions de la room qui travaillent sur le même fichier ; il ne renvoie pas le diff à son auteur.
+Diffusé aux autres connexions de la room dont le fichier de travail correspond au fichier du diff.
 
-### Résultat de la vérification du rendu
+### Notification de connexion
 
 ```json
-{"action":"new_render_resp","has_newer":true,"timestamp":1734200001000}
+{"action":"ws_connected"}
 ```
 
-- `has_newer` (booléen) indique si le PDF est plus récent que le timestamp envoyé.
-- `timestamp` (entier 64 bits, millisecondes depuis l’époque Unix) donne la date de modification du PDF. Il vaut `-1` si le PDF n’existe pas ou si sa date ne peut pas être lue ; dans ce cas, `has_newer` vaut `false`.
-- Si la room n’existe plus, le serveur répond avec `{"action":"error","message":"Room does not exist."}`.
+Envoyée à la connexion après l’ajout de l’utilisateur à la room.
 
-### Arborescence modifiée
+### Notification d’arborescence modifiée
 
 ```json
 {"action":"tree"}
 ```
 
-Cette trame est une notification sans contenu d’arborescence. Le client doit ensuite appeler `GET /back/projects/{id}/workspace/tree`.
+Notification sans arborescence intégrée ; récupérer les nouvelles données via `GET /back/projects/{id}/workspace/tree`.
+
+### Résultat de vérification du rendu
+
+```json
+{"action":"new_render","has_newer":true,"timestamp":1734200001000}
+```
+
+- `has_newer` (booléen) indique si le PDF est plus récent que le timestamp client.
+- `timestamp` (entier 64 bits en millisecondes) est le timestamp du PDF ; vaut `-1` si le PDF n’existe pas ou si sa date ne peut pas être lue, auquel cas `has_newer` vaut `false`.
+
+### Résultat de vérification du log
+
+```json
+{"action":"new_log","has_newer":true}
+```
+
+`has_newer` est vrai si la taille courante du fichier log est différente du curseur envoyé. Ce message ne contient pas les lignes du log ; utiliser l’endpoint HTTP de lecture des logs.
 
 ### Erreur
 
@@ -392,7 +590,7 @@ Cette trame est une notification sans contenu d’arborescence. Le client doit e
 {"action":"error","message":"..."}
 ```
 
-Peut notamment être envoyé si le JSON est invalide, si le changement de fichier échoue ou si la connexion à la room échoue. Une action inconnue est actuellement journalisée côté serveur, sans réponse d’erreur garantie.
+Envoyée notamment pour un JSON invalide, un fichier sélectionné inexistant, un contexte invalide ou une room absente. Une action inconnue est journalisée ; le code ne garantit pas de réponse d’erreur dans ce cas.
 
 ### Accès révoqué
 
@@ -400,18 +598,8 @@ Peut notamment être envoyé si le JSON est invalide, si le changement de fichie
 {"action":"access_revoked","user":12,"project":42}
 ```
 
-Après cette notification, le serveur ferme la connexion WebSocket.
+Envoyée aux connexions de l’utilisateur concerné lors de la révocation de ses droits, puis le socket est fermé.
 
-# Formats d’erreur HTTP génériques
+# Mention
 
-Les erreurs JSON suivent généralement cette structure :
-
-```json
-{"action":"error","message":"User not authenticated."}
-```
-
-Les erreurs d’authentification sont généralement `401`, les paramètres invalides `400`, l’accès refusé ou les éléments absents `403`/`404` selon la route, et les erreurs internes `500`. Les réponses de fichiers et certains succès (`create`, `delete`, `rename`, `move`) ne sont pas des objets JSON.
-
----
-
-> **Note :** ce fichier a été généré par une IA à titre informatif uniquement et ne fait pas nécessairement foi.
+> Ce fichier a été généré par une IA à titre informatif uniquement et ne fait pas nécessairement foi. Les routes et comportements peuvent évoluer ; vérifier le code source en cas de divergence.
