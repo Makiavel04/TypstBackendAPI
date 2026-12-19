@@ -2,98 +2,7 @@
 #include <string>
 #include <json/json.h>
 
-class JsonHelper
-{
-public:
-    static Json::Value parseJson(const std::string &jsonString);
-    static std::string jsonToString(const Json::Value &json);
 
-    static Json::Value buildDiffMessage(const std::string &diff);
-    static Json::Value buildTreeChangeNotif();
-    static Json::Value buildTreeMessage(const Json::Value &tree);
-    static Json::Value buildErrorMessage(const std::string &message);
-    static Json::Value buildLoginMessage(const std::string &message);
-    static Json::Value buildLogoutMessage(const std::string &message);
-
-    static Json::Value buildAccessUpdatedMessage(const int &targetUser, const int &idProject, bool canWrite);
-    static Json::Value buildAccessRevokedMessage(const int &targetUser, const int &idProject);
-
-    static Json::Value buildCreateProjectMessage(const std::string &projectName, const int &idProject);
-    static Json::Value buildDeleteProjectMessage(const int &idProject);
-    static Json::Value buildProjectListMessage(const std::vector<Json::Value> &projects);
-
-    /**
-     * @brief Builds a JSON object containing information about a project.
-     *
-     * @param idProject The ID of the project.
-     * @param projectName The name of the project.
-     * @param canWrite A boolean indicating whether the user has write access to the project.
-     * @param idOwner The ID of the owner of the project.
-     * @param ownerName The username of the owner of the project.
-     * @param tagIds A vector of the tag_id of the project.
-     * @return A Json object.
-     */
-    static Json::Value buildProjectInfo(const int &idProject, const std::string &projectName, bool canWrite, int idOwner, const std::string &ownerName, const std::vector<int> &tagIds = {});
-
-    /**
-     * @brief Builds a JSON message for creating a new tag.
-     *
-     * @param tagName The name of the new tag.
-     * @param idTag The ID of the new tag.
-     * @param idOwner The ID of the owner of the tag.
-     * @return A Json object.
-     */
-    static Json::Value buildCreateTagMessage(const std::string &tagName, const int &idTag, const int &idOwner);
-
-    /**
-     * @brief Builds a JSON message for deleting a tag.
-     *
-     * @param idTag The ID of the tag to delete.
-     * @return A Json object.
-     */
-    static Json::Value buildDeleteTagMessage(const int &idTag);
-
-    /**
-     * @brief Builds a JSON message containing a list of tags.
-     *
-     * @param tags A vector of Json::Value objects representing the tags.
-     * @return A Json object.
-     */
-    static Json::Value buildTagListMessage(const std::vector<Json::Value> &tags);
-
-    /**
-     * @brief Builds a JSON object containing information about a tag.
-     *
-     * @param idTag The ID of the tag.
-     * @param tagName The name of the tag.
-     * @return A Json object.
-     */
-    static Json::Value buildTagSumInfo(const int &idTag, const std::string &tagName);
-
-    /**
-     * @brief Builds a JSON message for adding a tag to a project.
-     *
-     * @param idProject The ID of the project.
-     * @param idTag The ID of the tag.
-     * @return A Json object.
-     */
-    static Json::Value buildProjectTagAddedMessage(const int &idProject, const int &idTag);
-
-    /**
-     * @brief Builds a JSON message for removing a tag of a project.
-     *
-     * @param idProject The ID of the project.
-     * @param idTag The ID of the tag.
-     * @return A Json object.
-     */
-    static Json::Value buildProjectTagRemovedMessage(const int &idProject, const int &idTag);
-
-    static Json::Value buildUsersListMessage(const std::vector<Json::Value> &users);
-    static Json::Value buildUserInfo(const int &idUser, const std::string &username, bool canWrite);
-    static Json::Value buildUserSumListMessage(const std::vector<Json::Value> &users);
-    static Json::Value buildUserSumInfo(const int &idUser, const std::string &username);
-
-    static Json::Value buildChangeMainFileMessage(int idProject, const std::string &filename);
 /**
  * @brief Helper class for JSON operations.
  * It contains static methods to parse JSON strings, convert JSON values to strings, and build various JSON messages for different actions.
@@ -206,18 +115,75 @@ public:
      */
     static Json::Value buildProjectListMessage(const std::vector<Json::Value>& projects);
     
+    
     /**
      * @brief Builds a JSON object containing information about a project.
-     * 
+     *
      * @param idProject The ID of the project.
      * @param projectName The name of the project.
      * @param canWrite A boolean indicating whether the user has write access to the project.
      * @param idOwner The ID of the owner of the project.
      * @param ownerName The username of the owner of the project.
+     * @param tagIds A vector of the tag_id of the project.
      * @return A Json object.
      */
-    static Json::Value buildProjectInfo(const int& idProject, const std::string& projectName, bool canWrite, int idOwner, const std::string& ownerName);
+    static Json::Value buildProjectInfo(const int &idProject, const std::string &projectName, bool canWrite, int idOwner, const std::string &ownerName, const std::vector<int> &tagIds = {});
     
+    /**
+     * @brief Builds a JSON message for creating a new tag.
+     *
+     * @param tagName The name of the new tag.
+     * @param idTag The ID of the new tag.
+     * @param idOwner The ID of the owner of the tag.
+     * @return A Json object.
+     */
+    static Json::Value buildCreateTagMessage(const std::string &tagName, const int &idTag, const int &idOwner);
+
+    /**
+     * @brief Builds a JSON message for deleting a tag.
+     *
+     * @param idTag The ID of the tag to delete.
+     * @return A Json object.
+     */
+    static Json::Value buildDeleteTagMessage(const int &idTag);
+
+    /**
+     * @brief Builds a JSON message containing a list of tags.
+     *
+     * @param tags A vector of Json::Value objects representing the tags.
+     * @return A Json object.
+     */
+    static Json::Value buildTagListMessage(const std::vector<Json::Value> &tags);
+
+    /**
+     * @brief Builds a JSON object containing information about a tag.
+     *
+     * @param idTag The ID of the tag.
+     * @param tagName The name of the tag.
+     * @return A Json object.
+     */
+    static Json::Value buildTagSumInfo(const int &idTag, const std::string &tagName);
+
+    /**
+     * @brief Builds a JSON message for adding a tag to a project.
+     *
+     * @param idProject The ID of the project.
+     * @param idTag The ID of the tag.
+     * @return A Json object.
+     */
+    static Json::Value buildProjectTagAddedMessage(const int &idProject, const int &idTag);
+
+    /**
+     * @brief Builds a JSON message for removing a tag of a project.
+     *
+     * @param idProject The ID of the project.
+     * @param idTag The ID of the tag.
+     * @return A Json object.
+     */
+    static Json::Value buildProjectTagRemovedMessage(const int &idProject, const int &idTag);
+
+
+
     /**
      * @brief Builds a JSON message containing a list of users.
      * 

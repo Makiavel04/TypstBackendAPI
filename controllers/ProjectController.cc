@@ -73,8 +73,8 @@ void ProjectController::createProject(const drogon::HttpRequestPtr &req, std::fu
                                 trans->rollback();
                                 return;
                             }
-                            fs::path projectPath(PROJECTS_PATH / std::to_string(idProject));
-                            fs::path exportPath(EXPORTS_PATH / std::to_string(idProject));
+                            fs::path projectPath(Constants::PROJECTS_PATH / std::to_string(idProject));
+                            fs::path exportPath(Constants::EXPORT_PATH / std::to_string(idProject));
                             try
                             {
                                 if (!fs::exists(projectPath))
@@ -165,7 +165,7 @@ void ProjectController::deleteProject(const drogon::HttpRequestPtr &req, std::fu
 
                     try
                     {
-                        fs::path projectPath(PROJECTS_PATH / std::to_string(idProject));
+                        fs::path projectPath(Constants::PROJECTS_PATH / std::to_string(idProject));
                         if (fs::exists(projectPath) && fs::is_directory(projectPath))
                         {
                             fs::remove_all(projectPath);
