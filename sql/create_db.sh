@@ -4,35 +4,30 @@ set -euo pipefail
 DB_PATH="data/typst_database.db"
 INIT_SQL="sql/init.sql"
 DROP_SQL="sql/drop.sql"
-FAKE_SQL="sql/fake_data.sql"
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [-c] [-d] [-a] [-h]
+Usage: $(basename "$0") [-c] [-d] [-h]
 
 Options:
   -c    Initialise / crée la structure de la base ($INIT_SQL)
   -d    Supprime / vide les tables via $DROP_SQL
-  -a    Insère les données de test via $FAKE_SQL
   -h    Affiche cette aide
 
 Exemples:
   $(basename "$0") -c          # Crée les tables
   $(basename "$0") -d          # Vide / drop les tables
-  $(basename "$0") -a          # Ajoute les fausses données
-  $(basename "$0") -d -c -a    # Réinitialise complètement et remplit
+  $(basename "$0") -d -c       # Réinitialise complètement
 EOF
 }
 
 DO_DROP=false
 DO_CREATE=false
-DO_FAKE=false
 
-while getopts ":dcah" opt; do
+while getopts ":dch" opt; do
   case "$opt" in
     d) DO_DROP=true ;;
     c) DO_CREATE=true ;;
-    a) DO_FAKE=true ;;
     h)
       usage
       exit 0
@@ -45,7 +40,7 @@ while getopts ":dcah" opt; do
   esac
 done
 
-if ! $DO_DROP && ! $DO_CREATE && ! $DO_FAKE; then
+if ! $DO_DROP && ! $DO_CREATE; then
   echo "Aucune option spécifiée." >&2
   usage >&2
   exit 1
@@ -73,10 +68,6 @@ fi
 
 if $DO_CREATE; then
   run_sql "$INIT_SQL" "CREATE"
-fi
-
-if $DO_FAKE; then
-  run_sql "$FAKE_SQL" "FAKE DATA"
 fi
 
 echo "Terminé avec succès."

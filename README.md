@@ -27,11 +27,9 @@ Le front-end est dans un autre dépôt : <[lien](https://github.com/XverCVL/Typs
 ./run.sh               # lance le serveur
 ```
 
-`install.sh` vide `data/tmp`, `data/projects` et `data/exports`, recrée la base : **ne pas l'utiliser sur des données à conserver** et télécharge l'image docker.
+`init.sh` vide `data/tmp`, `data/projects` et `data/exports`, recrée la base : **ne pas l'utiliser sur des données à conserver** et télécharge l'image docker.
 Options : `-y` (pas de confirmation), `--no-db`, `--build`.
-Données de test : `bash sql/create_db.sh -a`.
 
-## Configuration
 
 ## Configuration
 
@@ -52,7 +50,7 @@ Il faut donc le lancer depuis la racine (`./run.sh` le fait).
 Les clés `PRAGMA foreign_keys = ON` et les en-têtes CORS (`Access-Control-Allow-Origin: *`)
 sont définis dans `main.cc`, pas dans `config.json`.
 Les dossiers de travail (`data/tmp`, `data/projects`, `data/exports`) sont fixés dans le code
-(`Constants`) et créés par `install.sh`.
+(`Constants`) et créés par `init.sh`.
 
 Le front attend l'API sous `/back/...` (voir `url_notice.md`).
 En dev, le proxy Vite redirige `/back` vers `http://localhost:8081`.
@@ -68,6 +66,7 @@ Voir `url_notice.md` pour la liste des routes. Résumé :
 | `ProjectAccessController` | collaborateurs et droits |
 | `ProjectWorkspaceController` | arbre, fichiers, logs, rendu |
 | `TagController` | tags |
+| `UserController` | liste des utilisateurs | 
 | `socketRoomController` | WebSocket `/back/projects/rooms?room=<id>` |
 
 ### Protocole WebSocket
@@ -91,8 +90,5 @@ Une `ProjectRoom` est créée à la première connexion sur un projet et supprim
 
 Protection contre le path traversal (`FilepathHelper`), contrôle d'accès par projet, filtre d'authentification sur les routes.
 
-## Tests
-
-`./build/test/TypstBackend_test`
-
-## Licence / Auteurs
+##  Auteurs
+Mathéo Rebray & Tristan Cottron
