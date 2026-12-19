@@ -6,6 +6,12 @@
 #include <stdexcept>
 #include <cstring>
 
+/**
+ * @brief Helper class for hashing passwords using argon2id.
+ *
+ * Can generate the hash of a string and can verify if an hash is the hashed version of a string.
+ *
+ */
 class Argon2Helper
 {
 public:
