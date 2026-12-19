@@ -44,7 +44,7 @@ public:
      * Route: GET /back/projects/list (filter: `AuthFilter`).
      */
     void getProjectsForUser(const drogon::HttpRequestPtr &req,
-                         std::function<void(const drogon::HttpResponsePtr &)> &&callback);
+                            std::function<void(const drogon::HttpResponsePtr &)> &&callback);
 
     /**
      * @brief Retrieves the list of users for a specific project.
@@ -55,7 +55,7 @@ public:
      * - idProject (int): The ID of the project for which to retrieve the users
      */
     void getUsersForProject(const drogon::HttpRequestPtr &req,
-                         std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject);
+                            std::function<void(const drogon::HttpResponsePtr &)> &&callback, int idProject);
 
     /**
      * @brief Exports the output of a specific project.
